@@ -1,0 +1,183 @@
+"use strict";
+
+// Spending uses only the Wells Fargo sheet in the local Budget-New.xlsx file.
+// Card balances below are a separately labeled view of saved Admin bill months.
+const spendingDialog = document.querySelector("#adminSpendingDialog");
+const spendingBody = document.querySelector("#adminSpendingBody");
+const spendingMoney = value => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(value) || 0);
+const spendingEscape = value => String(value ?? "").replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character]));
+const spendingTip = explanation => `title="${spendingEscape(explanation)}" tabindex="0"`;
+function spendingCategoryTip(name, transactions) {
+  const matched = transactions.filter(row => row.category === name).sort((a, b) => b.amount - a.amount);
+  const detail = matched.slice(0, 10).map(row => `${row.date}: ${spendingMoney(row.amount)} — ${row.description}`).join("\n");
+  return `${name}: ${matched.length} Wells Fargo deductions, totaling ${spendingMoney(matched.reduce((sum, row) => sum + row.amount, 0))}. Bar length = category total ÷ direct spending total. Categories are assigned from bank-description keywords and can require review.${detail ? `\n${detail}` : ""}${matched.length > 10 ? `\n…and ${matched.length - 10} more; see the transaction table.` : ""}`;
+}
+let spendingMonth = "";
+let spendingPayload = null;
+let spendingCategoryFilter = "All";
+let spendingError = "";
+let spendingSearchDraft = "";
+let spendingSearchQuery = "";
+let spendingSearchPayload = null;
+let spendingSearchError = "";
+let spendingSearchRequest = 0;
+let spendingSearchLoading = false;
+
+function spendingSearchView() {
+  const matches = spendingSearchPayload?.transactions || [];
+  const deduct = matches.reduce((sum, row) => sum + (row.deduct || 0), 0);
+  const deposit = matches.reduce((sum, row) => sum + (row.deposit || 0), 0);
+  return `<section class="spending-card"><h3>Search Wells Fargo history <small>All months in the workbook · newest first</small></h3>
+    <form id="spendingSearchForm" class="spending-search-form"><label for="spendingSearchInput">Bank description</label><input id="spendingSearchInput" type="search" value="${spendingEscape(spendingSearchDraft)}" placeholder="Example: Verizon payments" minlength="2"><button type="submit">Search</button><button type="button" id="spendingSearchClear" class="ghost">Clear</button></form>
+    ${spendingSearchError ? `<p class="spending-error">${spendingEscape(spendingSearchError)}</p>` : ""}
+    ${spendingSearchLoading ? `<p role="status">Searching all Wells Fargo months…</p>` : ""}
+    ${spendingSearchPayload && spendingSearchQuery && !spendingSearchError ? `<p>${matches.length} matches for <strong>${spendingEscape(spendingSearchQuery)}</strong> · Deductions ${spendingMoney(deduct)} · Deposits ${spendingMoney(deposit)}. Search terms match words in the bank description across every dated Wells Fargo row.</p><div class="spending-table-wrap spending-search-results"><table><thead><tr><th>Date</th><th>Bank description</th><th>Deposit</th><th>Deduct</th><th>Balance</th></tr></thead><tbody>${matches.map(row => `<tr><td>${spendingEscape(row.date)}</td><td>${spendingEscape(row.description)}</td><td>${row.deposit == null ? "—" : spendingMoney(row.deposit)}</td><td>${row.deduct == null ? "—" : spendingMoney(row.deduct)}</td><td>${row.balance == null ? "—" : spendingMoney(row.balance)}</td></tr>`).join("") || `<tr><td colspan="5">No matching transactions.</td></tr>`}</tbody></table></div>` : ""}
+  </section>`;
+}
+
+function spendingShiftMonth(month, amount) {
+  const [year, number] = month.split("-").map(Number);
+  const date = new Date(year, number - 1 + amount, 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function spendingCardHistory(month) {
+  const entry = state.monthlyBudgets?.[month];
+  if (!entry || !Array.isArray(entry.bills)) return null;
+  const cards = new Map();
+  for (const bill of entry.bills) {
+    if (!/credit|merchant/i.test(String(bill.type || ""))) continue;
+    const key = String(bill.templateKey || bill.name || "").trim().toLowerCase();
+    if (!key) continue;
+    cards.set(key, { name: String(bill.name || "Card"), balance: Math.max(0, Number(bill.currentBalance) || 0), hidden: Boolean(bill.hidden) });
+  }
+  return cards;
+}
+
+function spendingCardSection() {
+  const current = spendingCardHistory(spendingMonth);
+  const savedMonths = Object.keys(state.monthlyBudgets || {}).filter(month => month < spendingMonth).sort().reverse();
+  const previousMonth = savedMonths.find(month => spendingCardHistory(month));
+  const previous = previousMonth ? spendingCardHistory(previousMonth) : null;
+  if (!current) return `<section class="spending-card"><h3>Credit-card progress</h3><p>No saved Admin bill month is available for ${spendingEscape(spendingMonth)}. Card changes cannot be inferred from the bank sheet alone.</p></section>`;
+  const active = [...current.values()].filter(card => card.balance > 0);
+  const total = active.reduce((sum, card) => sum + card.balance, 0);
+  const priorTotal = previous ? [...previous.values()].reduce((sum, card) => sum + card.balance, 0) : null;
+  const changeTip = priorTotal == null ? "No earlier saved Admin bill month is available for comparison." : `${spendingMonth} recorded card balance ${spendingMoney(total)} minus ${previousMonth} recorded card balance ${spendingMoney(priorTotal)} = ${spendingMoney(total - priorTotal)}. Charges, interest, payments, credits, and missing card rows can affect this change.`;
+  const keys = new Set([...current.keys(), ...(previous?.keys() || [])]);
+  const rows = [...keys].map(key => {
+    const now = current.get(key), before = previous?.get(key);
+    const status = !now ? "Missing from selected month — verify; not counted as paid off" : now.balance === 0 && before?.balance > 0 ? "Recorded at $0" : now.hidden ? "Hidden in bill view; still counted" : "Tracked";
+    return { name: now?.name || before?.name || "Card", now: now?.balance, before: before?.balance, status };
+  }).sort((a, b) => (b.now == null ? -1 : b.now) - (a.now == null ? -1 : a.now) || a.name.localeCompare(b.name));
+  return `<section class="spending-card"><h3>Credit-card progress <small>Saved Admin bill months, separate from Wells Fargo transactions</small></h3><div class="spending-metrics"><div ${spendingTip(`Count of saved ${spendingMonth} Admin bills whose type includes Credit or Merchant and whose current balance is above $0. Hidden cards are included; missing rows are not counted.`)}><span>Cards with a balance ⓘ</span><strong>${active.length}</strong></div><div ${spendingTip(`Sum of current balances on the ${active.length} saved ${spendingMonth} credit or merchant cards with balances above $0. Hidden cards are included. This comes from Admin bills, not the Wells Fargo sheet.`)}><span>Recorded balance ⓘ</span><strong>${spendingMoney(total)}</strong></div><div ${spendingTip(changeTip)}><span>Change from ${spendingEscape(previousMonth || "prior month")} ⓘ</span><strong>${priorTotal == null ? "—" : spendingMoney(total - priorTotal)}</strong></div></div><p>Payments in Wells Fargo are cash outflows; the bill balance change also reflects charges, interest, and credits. Hidden cards remain in these totals. A missing card record is not proof of payoff.</p><div class="spending-table-wrap"><table><thead><tr><th>Card</th><th>${spendingEscape(previousMonth || "Earlier")}</th><th>${spendingEscape(spendingMonth)}</th><th>Change</th><th>Status</th></tr></thead><tbody>${rows.map(row => `<tr ${spendingTip(row.before == null || row.now == null ? `${row.name}: one month has no saved card record; no balance change or payoff is inferred.` : `${row.name}: ${spendingMoney(row.now)} selected-month current balance minus ${spendingMoney(row.before)} prior saved-month current balance = ${spendingMoney(row.now - row.before)}. This is a balance change, not a payment amount.`)}><th>${spendingEscape(row.name)}</th><td>${row.before == null ? "—" : spendingMoney(row.before)}</td><td>${row.now == null ? "—" : spendingMoney(row.now)}</td><td>${row.before == null || row.now == null ? "—" : spendingMoney(row.now - row.before)}</td><td>${spendingEscape(row.status)}</td></tr>`).join("") || `<tr><td colspan="5">No card records in this month.</td></tr>`}</tbody></table></div></section>`;
+}
+
+function renderSpending() {
+  if (!spendingBody) return;
+  if (spendingError && !spendingPayload) {
+    spendingBody.innerHTML = `<div class="spending-controls"><button type="button" id="spendingPrevMonth" class="ghost">← Previous</button><label>Month <input id="spendingMonth" type="month" value="${spendingMonth}"></label><button type="button" id="spendingNextMonth" class="ghost">Next →</button><button type="button" id="spendingRefresh" class="ghost">Refresh workbook</button></div>
+      <p class="spending-error">${spendingEscape(spendingError)}</p>${spendingCardSection()}`;
+    spendingBody.querySelector("#spendingPrevMonth").onclick = () => loadSpending(spendingShiftMonth(spendingMonth, -1));
+    spendingBody.querySelector("#spendingNextMonth").onclick = () => loadSpending(spendingShiftMonth(spendingMonth, 1));
+    spendingBody.querySelector("#spendingMonth").onchange = event => loadSpending(event.target.value);
+    spendingBody.querySelector("#spendingRefresh").onclick = () => loadSpending(spendingMonth);
+    return;
+  }
+  const rows = spendingPayload?.month === spendingMonth ? spendingPayload.transactions || [] : [];
+  const spending = rows.filter(row => row.kind === "spending");
+  const debt = rows.filter(row => row.kind === "debt");
+  const transfers = rows.filter(row => row.kind === "transfer");
+  const sum = items => items.reduce((total, row) => total + row.amount, 0);
+  const directTotal = sum(spending), debtTotal = sum(debt), transferTotal = sum(transfers);
+  const categories = [...new Set(spending.map(row => row.category))].map(name => ({ name, total: sum(spending.filter(row => row.category === name)) })).sort((a, b) => b.total - a.total);
+  const goalKey = "admin-spending-target";
+  const goal = Number(localStorage.getItem(goalKey)) || 0;
+  const remaining = goal ? goal - directTotal : null;
+  const discretionary = categories.filter(row => ["Dining", "Shopping and home", "Utilities and subscriptions"].includes(row.name));
+  const possibleCut = sum(discretionary.map(row => ({ amount: row.total * .1 })));
+  const filtered = spendingCategoryFilter === "All" ? spending : spending.filter(row => row.category === spendingCategoryFilter);
+  const recommendations = [
+    categories[0] ? `Largest direct-spending category: ${categories[0].name} (${spendingMoney(categories[0].total)}). Review its largest transactions first.` : "No Wells Fargo direct-spending deductions were found for this month.",
+    possibleCut > 0 ? `A 10% reduction across dining, shopping, and subscriptions would free about ${spendingMoney(possibleCut)} at this month’s pace. Check which purchases can realistically change.` : "Review recurring charges when this month has enough transactions to identify them.",
+    categories.find(row => row.name === "Other / review") ? `The Other / review category has ${spendingMoney(categories.find(row => row.name === "Other / review").total)}. Check these descriptions before relying on category totals.` : "Every direct-spending deduction matched a category rule."
+  ];
+  const recommendationTips = [
+    categories[0] ? `Largest category is the highest sum of direct-spending deductions this month: ${categories[0].name} = ${spendingMoney(categories[0].total)}. It is not a forecast.` : "No direct-spending deductions were classified this month.",
+    `Illustration only: 10% × (${discretionary.map(row => `${row.name} ${spendingMoney(row.total)}`).join(" + ") || "$0"}) = ${spendingMoney(possibleCut)}. This assumes those costs can actually be reduced; it is not guaranteed savings.`,
+    "Other / review contains positive Wells Fargo deductions that did not match a category keyword. Open the transaction table to inspect them."
+  ];
+  spendingBody.innerHTML = `<div class="spending-controls"><button type="button" id="spendingPrevMonth" class="ghost">← Previous</button><label>Month <input id="spendingMonth" type="month" value="${spendingMonth}"></label><button type="button" id="spendingNextMonth" class="ghost">Next →</button><button type="button" id="spendingRefresh" class="ghost">Refresh workbook</button></div>
+    <p class="spending-source">Source: <strong>Budget-New.xlsx → Wells Fargo</strong> · ${spendingPayload?.updatedAt ? `Workbook updated ${spendingEscape(spendingPayload.updatedAt.replace("T", " "))}` : "Local workbook connection needed"}. Only this worksheet is included for now.</p>
+    ${spendingSearchView()}
+    ${spendingError ? `<p class="spending-error">${spendingEscape(spendingError)} The local workbook reader must be running on this computer; earlier bank data is unavailable on remote devices.</p>` : ""}
+    <div class="spending-metrics"><div ${spendingTip(`Sum of ${spending.length} Wells Fargo Deduct entries classified as direct purchases or services in ${spendingMonth}. Card and loan payments and own-account transfers are excluded.`)}><span>Direct spending ⓘ</span><strong>${spendingMoney(directTotal)}</strong></div><div ${spendingTip(`Sum of ${debt.length} Wells Fargo Deduct entries whose descriptions match known card or loan payment patterns. These are cash outflows, not new purchases; other accounts may have additional payments.`)}><span>Card and loan payments ⓘ</span><strong>${spendingMoney(debtTotal)}</strong></div><div ${spendingTip(`Sum of ${transfers.length} Wells Fargo Deduct entries identified as transfers between your own accounts. They move cash but are not counted as spending.`)}><span>Own-account transfers ⓘ</span><strong>${spendingMoney(transferTotal)}</strong></div><div ${spendingTip(`${spendingMoney(directTotal)} direct spending + ${spendingMoney(debtTotal)} card and loan payments + ${spendingMoney(transferTotal)} own-account transfers = ${spendingMoney(directTotal + debtTotal + transferTotal)}. Sum of the positive Wells Fargo Deduct amounts classified here; not net spending or cash flow.`)}><span>Bank outflow shown ⓘ</span><strong>${spendingMoney(directTotal + debtTotal + transferTotal)}</strong></div></div>
+    <p class="spending-method">Direct spending excludes card payments and transfers to avoid treating them as new purchases. Purchases made directly on credit cards are not in this Wells Fargo sheet, so this is not a complete household-spending total.</p>
+    <div class="spending-two-col"><section class="spending-card"><h3>Where the direct spending went</h3>${categories.map(row => `<div class="spending-category" ${spendingTip(spendingCategoryTip(row.name, spending))}><span>${spendingEscape(row.name)} ⓘ</span><strong>${spendingMoney(row.total)}</strong><div class="spending-bar"><i style="width:${directTotal ? Math.max(2, row.total / directTotal * 100) : 0}%"></i></div></div>`).join("") || "No direct-spending transactions in this month."}</section>
+    <section class="spending-card"><h3>Ways to reduce spending</h3><ul>${recommendations.map((item, index) => `<li ${spendingTip(recommendationTips[index])}>${spendingEscape(item)} ⓘ</li>`).join("")}</ul><label class="spending-target" ${spendingTip("Your editable monthly target for Wells Fargo direct spending only. It is stored in this browser and does not change your Admin bill budget or include credit-card purchases.")}>Monthly direct-spending target ⓘ <input id="spendingTarget" type="number" min="0" step="10" value="${goal || ""}" placeholder="Set a target"></label><p ${spendingTip(remaining == null ? "Enter a monthly direct-spending target to calculate the difference." : `${spendingMoney(goal)} target minus ${spendingMoney(directTotal)} direct spending = ${spendingMoney(remaining)} remaining. Negative means over target.`)}>${remaining == null ? "Set a target to see how much room remains this month." : remaining >= 0 ? `${spendingMoney(remaining)} remains under your target.` : `${spendingMoney(-remaining)} over your target.`}</p><a href="https://www.consumerfinance.gov/owning-a-home/prepare/assess-your-spending/" target="_blank" rel="noopener noreferrer">CFPB spending-tracker guidance ↗</a></section></div>
+    ${spendingCardSection()}
+    <section class="spending-card"><h3>Wells Fargo direct-spending transactions</h3><label>Category <select id="spendingCategoryFilter"><option>All</option>${categories.map(row => `<option ${spendingCategoryFilter === row.name ? "selected" : ""}>${spendingEscape(row.name)}</option>`).join("")}</select></label><div class="spending-table-wrap"><table><thead><tr><th>Date</th><th>Bank description</th><th>Category</th><th>Amount</th></tr></thead><tbody>${[...filtered].sort((a, b) => b.date.localeCompare(a.date)).map(row => `<tr><td>${spendingEscape(row.date)}</td><td>${spendingEscape(row.description)}</td><td>${spendingEscape(row.category)}</td><td>${spendingMoney(row.amount)}</td></tr>`).join("") || `<tr><td colspan="4">No transactions for this selection.</td></tr>`}</tbody></table></div></section>`;
+  spendingBody.querySelector("#spendingPrevMonth").onclick = () => loadSpending(spendingShiftMonth(spendingMonth, -1));
+  spendingBody.querySelector("#spendingNextMonth").onclick = () => loadSpending(spendingShiftMonth(spendingMonth, 1));
+  spendingBody.querySelector("#spendingMonth").onchange = event => loadSpending(event.target.value);
+  spendingBody.querySelector("#spendingRefresh").onclick = () => loadSpending(spendingMonth);
+  spendingBody.querySelector("#spendingTarget").onchange = event => { localStorage.setItem(goalKey, String(Math.max(0, Number(event.target.value) || 0))); renderSpending(); };
+  spendingBody.querySelector("#spendingCategoryFilter").onchange = event => { spendingCategoryFilter = event.target.value; renderSpending(); };
+  spendingBody.querySelector("#spendingSearchInput").oninput = event => { spendingSearchDraft = event.target.value; };
+  spendingBody.querySelector("#spendingSearchForm").onsubmit = event => { event.preventDefault(); searchSpending(spendingSearchDraft.trim()); };
+  spendingBody.querySelector("#spendingSearchClear").onclick = () => { spendingSearchRequest++; spendingSearchDraft = ""; spendingSearchQuery = ""; spendingSearchPayload = null; spendingSearchError = ""; spendingSearchLoading = false; renderSpending(); };
+}
+
+async function searchSpending(query) {
+  if (query.length < 2) { spendingSearchError = "Enter at least two characters."; renderSpending(); return; }
+  const request = ++spendingSearchRequest;
+  spendingSearchQuery = query;
+  spendingSearchPayload = null;
+  spendingSearchError = "";
+  spendingSearchLoading = true;
+  renderSpending();
+  try {
+    const response = await fetch(`http://127.0.0.1:8765/spending-search?q=${encodeURIComponent(query)}`, { cache: "no-store" });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "Search failed");
+    if (request !== spendingSearchRequest || !spendingDialog?.open) return;
+    spendingSearchPayload = payload;
+  } catch (error) {
+    if (request !== spendingSearchRequest || !spendingDialog?.open) return;
+    spendingSearchError = error.message || "Search unavailable";
+  }
+  spendingSearchLoading = false;
+  renderSpending();
+}
+
+async function loadSpending(month) {
+  spendingMonth = month;
+  spendingError = "";
+  spendingPayload = null;
+  renderSpending();
+  if (window.location.protocol !== "file:" && !/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)) {
+    spendingError = "Wells Fargo transactions are in a workbook on the home computer and are not available on this device. Saved Admin credit-card progress is shown below.";
+    renderSpending();
+    return;
+  }
+  try {
+    const response = await fetch(`http://127.0.0.1:8765/spending?month=${encodeURIComponent(month)}`, { cache: "no-store" });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "Workbook could not be read");
+    if (spendingMonth !== month || !spendingDialog?.open) return;
+    spendingPayload = payload;
+  } catch (error) {
+    if (spendingMonth !== month || !spendingDialog?.open) return;
+    spendingError = error.message || "Workbook reader unavailable";
+  }
+  renderSpending();
+}
+
+document.querySelector("#adminSpendingBtn")?.addEventListener("click", () => {
+  if (!isAdminClient() || !spendingDialog) return;
+  const now = new Date();
+  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  spendingDialog.showModal();
+  loadSpending(month);
+});
+document.querySelector("#closeAdminSpendingDialog")?.addEventListener("click", () => spendingDialog.close());
