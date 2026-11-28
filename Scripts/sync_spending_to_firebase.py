@@ -18,13 +18,36 @@ from urllib.request import Request, urlopen
 from openpyxl import load_workbook
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from oil_gauge_photo_server import spending_category
-
-
 WORKBOOK = Path(__file__).resolve().parent.parent / "Spending Data" / "Budget-New.xlsx"
 FIRESTORE_BASE = "https://firestore.googleapis.com/v1/projects/glanville-issue-tracker/databases/(default)/documents/tracker_state"
 ADMIN_PREFIX = "admin-glanville-spending"
 KEY_FILE = WORKBOOK.parent / ".spending-sync-key"
+
+
+def spending_category(description):
+    name = description.upper()
+    if any(label in name for label in ("ONLINE TRANSFER", "TRANSFER TO GLANVILLE", "WAY2SAVE")):
+        return "Own-account transfer", "transfer"
+    if any(label in name for label in (
+        "BANK OF AMERICA PAYMENT", "AMERICAN EXPRESS ACH", "SYF PAYMNT",
+        "CHASE CREDIT CRD EPAY", "APPLECARD GSBANK PAYMENT", "KEY BANK PAYMENT",
+        "CITI CARD ONLINE PAYMENT", "CAPITAL ONE ONLINE PMT", "BEST BUY PAYMENT",
+        "BARCLAYCARD US CREDITCARD", "CITIZENSBANK NA CARD PYMT", "GREENSKY WEB PAY",
+        "WELLS FARGO CREDIT", "QUICKSILVER",
+    )):
+        return "Credit-card and loan payments", "debt"
+    categories = (
+        ("Groceries", ("SHOPRITE", "BJS WHOLESALE", "TRADER JOE", "WAL-MART", "WALMART", "STOP & SHOP", "ALDI")),
+        ("Dining", ("MCDONALD", "RESTAURANT", "PIZZA", "DINER", "DUNKIN", "STARBUCKS", "DOORDASH", "UBER EATS")),
+        ("Transportation", ("GULF OIL", "MTA*", "GEICO", "SHELL OIL", "EXXON", "BP#", "EZPASS", "UBER TRIP")),
+        ("Utilities and subscriptions", ("VERIZON", "YOUTUBETV", "NETFLIX", "NYTIMES", "RING SOLO", "HBO", "SUNRUN", "FIOS", "NYSEG", "EXPERIAN")),
+        ("Medical", ("HOSPITAL", "WPHOSPITAL", "WALGREENS", "PHARMACY", "CVS")),
+        ("Shopping and home", ("AMAZON", "LOWE", "HOME DEPOT", "TARGET", "BEST BUY")),
+    )
+    for category, keywords in categories:
+        if any(keyword in name for keyword in keywords):
+            return category, "spending"
+    return "Other / review", "spending"
 
 
 def encryption_key():
