@@ -62,23 +62,30 @@
     const payload = { id, question: text.slice(0, 700), summary: billSummary(), createdAt: new Date().toISOString() };
     // The home computer can call its loopback helper directly, without a sync
     // key. Other devices use the encrypted Firebase queue below.
-    try {
-      const response = await fetch("http://127.0.0.1:8765/bill-ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: AbortSignal.timeout(25000) });
-      const local = await response.json();
-      if (!response.ok) throw new Error(local.error || "The home-computer AI service could not answer.");
-      return local.answer;
-    } catch (error) {
-      if (error.message && !/fetch|network|abort|timeout/i.test(error.message)) throw error;
+    const localPage = location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+    if (localPage) {
+      let response;
+      try {
+        response = await fetch("http://127.0.0.1:8765/bill-ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: AbortSignal.timeout(25000) });
+      } catch { /* The helper is unavailable; try the encrypted queue. */ }
+      if (response) {
+        const local = await response.json();
+        if (!response.ok) throw new Error(local.error || "The home-computer AI service could not answer.");
+        return local.answer;
+      }
     }
     const client = await window.__firebaseInitPromise;
     if (!client?.db) throw new Error("Firebase is unavailable. Connect before asking a bill question.");
     const key = await cryptoKey();
     const encrypted = await encrypt(payload, key, queueId);
-    await client.setDoc(client.doc(client.db, "tracker_state", queueId), { ...encrypted, encrypted: true, id, createdAt: payload.createdAt });
+    try { await client.setDoc(client.doc(client.db, "tracker_state", queueId), { ...encrypted, encrypted: true, id, createdAt: payload.createdAt }); }
+    catch (error) { throw new Error(`Could not send the encrypted question to Firebase: ${error.message || "connection failed"}`); }
     status.textContent = "Question sent securely. Waiting for the home computer to answer…";
     for (let attempt = 0; attempt < 45 && dialog.open; attempt++) {
       await sleep(2000);
-      const snapshot = await client.getDocFromServer(client.doc(client.db, "tracker_state", replyId));
+      let snapshot;
+      try { snapshot = await client.getDocFromServer(client.doc(client.db, "tracker_state", replyId)); }
+      catch (error) { throw new Error(`Could not check the AI reply in Firebase: ${error.message || "connection failed"}`); }
       if (!snapshot.exists() || snapshot.data().id !== id) continue;
       const result = await decrypt(snapshot.data(), key, replyId);
       if (result.id !== id) continue;
