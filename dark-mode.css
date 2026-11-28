@@ -236,3 +236,7 @@ html[data-theme="dark"] #adminSpendingDialog .spending-table-wrap :where(th, td)
 html[data-theme="dark"] #adminSpendingDialog .spending-table-wrap thead th { background: #24425c; }
 html[data-theme="dark"] #adminSpendingDialog :where(input, select) { background: #14263a; color: #edf6ff; border-color: #52738e; }
 html[data-theme="dark"] #adminSpendingDialog .spending-unlock-form { background: #182a3c; color: #edf6ff; border-color: #3a5870; }
+
+html[data-theme="dark"] #spendingTransactionsDialog .spending-table-wrap thead th { background: #24425c; color: #edf6ff; }
+html[data-theme="dark"] #spendingTransactionsDialog .spending-table-wrap :where(th, td) { border-color: #3a5870; }
+html[data-theme="dark"] .bill-ai-answer { background: #182a3c; color: #edf6ff; border-color: #3a5870; }

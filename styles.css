@@ -6917,3 +6917,21 @@ html[data-theme="dark"] .heating-boiler-photo summary { color: #d6ecfc; }
 .spending-table-wrap th, .spending-table-wrap td { padding: 6px; border: 1px solid #c4d6e2; text-align: left; }
 .spending-table-wrap thead th { position: sticky; top: 0; background: #e5f2f9; }
 @media (max-width: 700px) { .spending-two-col { grid-template-columns: 1fr; } .spending-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .admin-spending-dialog { padding: 10px; } #adminSpendingBtn { min-height: 40px; } .spending-unlock-form > button { width: 100%; } }
+
+.spending-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.spending-section-head h3 { margin: 0; }
+#spendingTransactionsDialog { width: min(96vw, 1400px); max-width: none; max-height: 94vh; }
+.spending-transactions-dialog { padding: 14px; }
+.spending-popup-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.spending-popup-controls label { display: grid; gap: 4px; min-width: min(260px, 100%); font-weight: 700; }
+.spending-popup-controls input, .spending-popup-controls select { padding: 8px; border: 1px solid #aac3d7; border-radius: 6px; }
+.spending-popup-table { max-height: calc(94vh - 170px); }
+.spending-popup-table table { font-size: .9rem; }
+.spending-popup-table td:last-child { text-align: right; white-space: nowrap; font-weight: 700; }
+.admin-bill-ai-dialog { width: min(92vw, 760px); padding: 18px; }
+.bill-ai-prompts { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+#adminBillAiForm { display: grid; gap: 9px; }
+#adminBillAiForm label { display: grid; gap: 5px; font-weight: 700; }
+#adminBillAiForm textarea, #adminBillAiForm input { width: 100%; padding: 9px; border: 1px solid #aac3d7; border-radius: 6px; }
+.bill-ai-answer { white-space: pre-wrap; line-height: 1.5; padding: 12px; border: 1px solid #b5d0e2; border-radius: 8px; background: #f2f8fc; }
+.bill-ai-answer:empty { display: none; }

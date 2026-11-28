@@ -15,9 +15,9 @@
   <link rel="apple-touch-icon" sizes="180x180" href="icons/budget-notifications-180.png?v=2026-10-16">
   <link rel="manifest" href="app.webmanifest?v=2026-10-16">
     <script src="theme.js?v=2026-11-14-oil-dialog-theme-002"></script>
-    <link rel="stylesheet" href="styles.css?v=2026-11-28-encrypted-spending-053">
+    <link rel="stylesheet" href="styles.css?v=2026-11-28-bill-ai-054">
     <link rel="stylesheet" href="mobile-bills.css?v=2026-11-25-admin-special-note-003">
-    <link rel="stylesheet" href="dark-mode.css?v=2026-11-28-encrypted-spending-014">
+    <link rel="stylesheet" href="dark-mode.css?v=2026-11-28-bill-ai-015">
 </head>
 <body>
   <section class="collaboration-panel" aria-label="Collaboration access">
@@ -321,6 +321,7 @@
           <button id="carServiceBtn" type="button" class="ghost" hidden>Car Service &amp; Maintenance</button>
           <button id="adminCreditCardFinderBtn" type="button" class="ghost" hidden>Card Finder</button>
           <button id="adminSpendingBtn" type="button" class="ghost" hidden>Spending</button>
+          <button id="adminBillAiBtn" type="button" class="ghost" hidden>Ask Bill AI</button>
           <button id="adminBillRecordsBtn" type="button" class="ghost" hidden>Bill Records</button>
           <details class="bill-action-menu" id="billActionMenu">
             <summary>More actions</summary>
@@ -842,6 +843,21 @@
       <div id="adminSpendingBody"></div>
     </div>
   </dialog>
+  <dialog id="spendingTransactionsDialog" aria-labelledby="spendingTransactionsTitle">
+    <div class="report-dialog spending-transactions-dialog">
+      <div class="dialog-head"><h2 id="spendingTransactionsTitle">Wells Fargo direct spending</h2><button type="button" id="closeSpendingTransactionsDialog" class="icon-button" aria-label="Close transaction grid">×</button></div>
+      <div id="spendingTransactionsBody"></div>
+    </div>
+  </dialog>
+  <dialog id="adminBillAiDialog" aria-labelledby="adminBillAiTitle">
+    <div class="report-dialog admin-bill-ai-dialog">
+      <div class="dialog-head"><h2 id="adminBillAiTitle">Ask about Admin bills</h2><button type="button" id="closeAdminBillAiDialog" class="icon-button" aria-label="Close bill questions">×</button></div>
+      <p>Ask about payments, balances, recurring bills, or your monthly card-payment goal of 20% of the Monthly Budget Fund. Answers use saved Admin bill summaries. Wells Fargo transaction rows are excluded.</p>
+      <div class="bill-ai-prompts"><button type="button" data-bill-ai-prompt="Which large balances should I focus on first, considering APR and minimum payments?">Focus large balances</button><button type="button" data-bill-ai-prompt="How close are monthly credit-card payments to 20% of the Monthly Budget Fund?">20% payment goal</button><button type="button" data-bill-ai-prompt="Which recurring bills might overlap, and what should I verify before reducing them?">Review recurring bills</button></div>
+      <form id="adminBillAiForm"><label>Question<textarea id="adminBillAiQuestion" rows="3" required placeholder="Ask a question about your bills"></textarea></label><label>Private sync key (needed on this device to secure questions and answers)<input id="adminBillAiKey" type="password" autocomplete="off" placeholder="Use the Wells Fargo sync key"></label><button type="submit">Ask AI</button></form>
+      <p id="adminBillAiStatus" role="status"></p><div id="adminBillAiAnswer" class="bill-ai-answer" aria-live="polite"></div>
+    </div>
+  </dialog>
   <dialog id="adminBillRecordsDialog" aria-labelledby="adminBillRecordsTitle">
     <div class="report-dialog admin-bill-records-dialog">
       <div class="dialog-head"><h2 id="adminBillRecordsTitle">Bill Records</h2><button type="button" id="closeAdminBillRecordsDialog" class="icon-button" aria-label="Close Bill Records">×</button></div>
@@ -980,8 +996,9 @@
   <script src="oil-tracker.js?v=2026-11-24-boiler-maintenance-sync-026"></script>
   <script src="heating-zones.js?v=2026-11-24-nest-info-007"></script>
   <script src="notes-dialog.js?v=2026-11-11-inline-fields-002"></script>
-  <script src="app.js?v=2026-11-28-mobile-spending-009"></script>
-  <script src="spending.js?v=2026-11-28-encrypted-spending-006"></script>
+  <script src="app.js?v=2026-11-28-bill-ai-010"></script>
+  <script src="spending.js?v=2026-11-28-transactions-007"></script>
+  <script src="bill-ai.js?v=2026-11-28-001"></script>
   <script src="bill-records.js?v=2026-11-28-003"></script>
   <script src="hospital-bill.js?v=2026-11-24-balance-after-003"></script>
   <script src="car-service.js?v=2026-10-27-006"></script>

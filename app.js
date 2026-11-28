@@ -7698,6 +7698,8 @@ function renderBills() {
   if (adminCreditCardFinderBtn) adminCreditCardFinderBtn.hidden = !isAdminClient();
   const adminSpendingBtn = document.querySelector("#adminSpendingBtn");
   if (adminSpendingBtn) adminSpendingBtn.hidden = !isAdminClient();
+  const adminBillAiBtn = document.querySelector("#adminBillAiBtn");
+  if (adminBillAiBtn) adminBillAiBtn.hidden = !isAdminClient();
   const adminBillRecordsBtn = document.querySelector("#adminBillRecordsBtn");
   if (adminBillRecordsBtn) adminBillRecordsBtn.hidden = !isAdminClient();
   if (cellphoneBillingHistoryBtn) cellphoneBillingHistoryBtn.hidden = !isAdminClient();
