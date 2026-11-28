@@ -1,6 +1,6 @@
 "use strict";
 
-// Spending uses only the Wells Fargo sheet in the local Budget-New.xlsx file.
+// Spending uses the Wells Fargo sheet synced privately to Admin Firestore.
 // Card balances below are a separately labeled view of saved Admin bill months.
 const spendingDialog = document.querySelector("#adminSpendingDialog");
 const spendingBody = document.querySelector("#adminSpendingBody");
@@ -22,12 +22,95 @@ let spendingSearchPayload = null;
 let spendingSearchError = "";
 let spendingSearchRequest = 0;
 let spendingSearchLoading = false;
+let spendingIndexPromise = null;
+const spendingYearCache = new Map();
+const spendingIsLocal = () => window.location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname);
+const spendingMonthWindow = () => {
+  const today = new Date();
+  const first = new Date(today.getFullYear(), today.getMonth() - 11, 1);
+  const month = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+  return { first: month(first), last: month(today) };
+};
+const spendingInWindow = month => {
+  const window = spendingMonthWindow();
+  return month >= window.first && month <= window.last;
+};
+const spendingKeyStorage = "admin-spending-sync-key";
+const spendingDecodeBase64 = value => Uint8Array.from(atob(value), character => character.charCodeAt(0));
+async function spendingCryptoKey() {
+  const encoded = sessionStorage.getItem(spendingKeyStorage) || localStorage.getItem(spendingKeyStorage) || "";
+  let bytes;
+  try { bytes = spendingDecodeBase64(encoded); } catch { bytes = null; }
+  if (!bytes || bytes.length !== 32) throw new Error("Enter the Wells Fargo sync key from the home computer to unlock transactions on this device.");
+  return crypto.subtle.importKey("raw", bytes, { name: "AES-GCM" }, false, ["decrypt"]);
+}
+
+async function spendingFirebaseDocument(id) {
+  const client = await window.__firebaseInitPromise;
+  if (!client?.db) throw new Error("Firebase is not connected on this device.");
+  const reference = client.doc(client.db, "tracker_state", `admin-glanville-spending-${id}`);
+  const snapshot = await client.getDocFromServer(reference);
+  if (!snapshot.exists()) throw new Error("Wells Fargo data has not been synced from the home computer yet.");
+  return snapshot.data();
+}
+
+async function spendingIndex() {
+  if (!spendingIndexPromise) spendingIndexPromise = spendingFirebaseDocument("index").catch(error => {
+    spendingIndexPromise = null;
+    throw error;
+  });
+  return spendingIndexPromise;
+}
+
+async function spendingYear(year) {
+  if (!spendingYearCache.has(year)) {
+    spendingYearCache.set(year, spendingFirebaseDocument(year).then(async data => {
+      if (!data.encrypted || !data.ciphertext || !data.nonce) throw new Error("The synced Wells Fargo record is not encrypted.");
+      try {
+        const key = await spendingCryptoKey();
+        const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv: spendingDecodeBase64(data.nonce),
+          additionalData: new TextEncoder().encode(`admin-glanville-spending-${year}`) }, key, spendingDecodeBase64(data.ciphertext));
+        return JSON.parse(new TextDecoder().decode(plaintext));
+      } catch (error) {
+        if (error.message?.startsWith("Enter the Wells Fargo")) throw error;
+        throw new Error("The Wells Fargo sync key did not unlock this data. Check the key and try again.");
+      }
+    }).catch(error => {
+      spendingYearCache.delete(year);
+      throw error;
+    }));
+  }
+  return spendingYearCache.get(year);
+}
+
+async function spendingFirebaseMonth(month) {
+  const index = await spendingIndex();
+  if (month < index.startMonth || month > index.endMonth) throw new Error(`Wells Fargo data is available from ${index.startMonth} through ${index.endMonth}.`);
+  const year = Number(month.slice(0, 4));
+  const years = JSON.parse(index.yearsJson || "[]");
+  const rows = years.includes(year) ? await spendingYear(year) : [];
+  return { month, updatedAt: index.updatedAt, transactions: rows
+    .filter(row => row.date?.startsWith(month) && row.deduct > 0)
+    .map(row => ({ date: row.date, description: row.description, amount: row.deduct, category: row.category, kind: row.kind })) };
+}
+
+async function spendingFirebaseSearch(query) {
+  const index = await spendingIndex();
+  const years = JSON.parse(index.yearsJson || "[]");
+  const yearRows = await Promise.all(years.map(spendingYear));
+  const words = query.split(/\s+/).map(word => word.toLocaleLowerCase().replace(/s$/, match => word.length > 4 ? "" : match));
+  const transactions = yearRows.flat().filter(row => {
+    const description = String(row.description || "").toLocaleLowerCase();
+    return row.date?.slice(0, 7) >= index.startMonth && row.date?.slice(0, 7) <= index.endMonth && words.every(word => description.includes(word));
+  }).sort((a, b) => b.date.localeCompare(a.date) || b.sheetRow - a.sheetRow);
+  return { query, transactions };
+}
 
 function spendingSearchView() {
   const matches = spendingSearchPayload?.transactions || [];
   const deduct = matches.reduce((sum, row) => sum + (row.deduct || 0), 0);
   const deposit = matches.reduce((sum, row) => sum + (row.deposit || 0), 0);
-  return `<section class="spending-card"><h3>Search Wells Fargo history <small>All months in the workbook · newest first</small></h3>
+  return `<section class="spending-card"><h3>Search Wells Fargo history <small>Latest 12 months · newest first</small></h3>
     <form id="spendingSearchForm" class="spending-search-form"><label for="spendingSearchInput">Bank description</label><input id="spendingSearchInput" type="search" value="${spendingEscape(spendingSearchDraft)}" placeholder="Example: Verizon payments" minlength="2"><button type="submit">Search</button><button type="button" id="spendingSearchClear" class="ghost">Clear</button></form>
     ${spendingSearchError ? `<p class="spending-error">${spendingEscape(spendingSearchError)}</p>` : ""}
     ${spendingSearchLoading ? `<p role="status">Searching all Wells Fargo months…</p>` : ""}
@@ -76,12 +159,23 @@ function spendingCardSection() {
 function renderSpending() {
   if (!spendingBody) return;
   if (spendingError && !spendingPayload) {
-    spendingBody.innerHTML = `<div class="spending-controls"><button type="button" id="spendingPrevMonth" class="ghost">← Previous</button><label>Month <input id="spendingMonth" type="month" value="${spendingMonth}"></label><button type="button" id="spendingNextMonth" class="ghost">Next →</button><button type="button" id="spendingRefresh" class="ghost">Refresh workbook</button></div>
-      <p class="spending-error">${spendingEscape(spendingError)}</p>${spendingCardSection()}`;
+    spendingBody.innerHTML = `<div class="spending-controls"><button type="button" id="spendingPrevMonth" class="ghost" ${spendingMonth <= spendingMonthWindow().first ? "disabled" : ""}>← Previous</button><label>Month <input id="spendingMonth" type="month" min="${spendingMonthWindow().first}" max="${spendingMonthWindow().last}" value="${spendingMonth}"></label><button type="button" id="spendingNextMonth" class="ghost" ${spendingMonth >= spendingMonthWindow().last ? "disabled" : ""}>Next →</button><button type="button" id="spendingRefresh" class="ghost">Refresh data</button></div>
+      <p class="spending-error">${spendingEscape(spendingError)}</p>
+      <form id="spendingUnlockForm" class="spending-unlock-form"><label>Wells Fargo sync key <input id="spendingUnlockKey" type="password" autocomplete="off" required placeholder="Paste the key from the home computer"></label><label class="spending-remember-key"><input id="spendingRememberKey" type="checkbox"> Remember on this device</label><button type="submit">Unlock transactions</button></form>
+      ${spendingCardSection()}`;
     spendingBody.querySelector("#spendingPrevMonth").onclick = () => loadSpending(spendingShiftMonth(spendingMonth, -1));
     spendingBody.querySelector("#spendingNextMonth").onclick = () => loadSpending(spendingShiftMonth(spendingMonth, 1));
     spendingBody.querySelector("#spendingMonth").onchange = event => loadSpending(event.target.value);
-    spendingBody.querySelector("#spendingRefresh").onclick = () => loadSpending(spendingMonth);
+    spendingBody.querySelector("#spendingRefresh").onclick = refreshSpending;
+    spendingBody.querySelector("#spendingUnlockForm").onsubmit = event => {
+      event.preventDefault();
+      const key = spendingBody.querySelector("#spendingUnlockKey").value.trim();
+      sessionStorage.setItem(spendingKeyStorage, key);
+      if (spendingBody.querySelector("#spendingRememberKey").checked) localStorage.setItem(spendingKeyStorage, key);
+      else localStorage.removeItem(spendingKeyStorage);
+      spendingYearCache.clear();
+      loadSpending(spendingMonth);
+    };
     return;
   }
   const rows = spendingPayload?.month === spendingMonth ? spendingPayload.transactions || [] : [];
@@ -107,7 +201,7 @@ function renderSpending() {
     `Illustration only: 10% × (${discretionary.map(row => `${row.name} ${spendingMoney(row.total)}`).join(" + ") || "$0"}) = ${spendingMoney(possibleCut)}. This assumes those costs can actually be reduced; it is not guaranteed savings.`,
     "Other / review contains positive Wells Fargo deductions that did not match a category keyword. Open the transaction table to inspect them."
   ];
-  spendingBody.innerHTML = `<div class="spending-controls"><button type="button" id="spendingPrevMonth" class="ghost">← Previous</button><label>Month <input id="spendingMonth" type="month" value="${spendingMonth}"></label><button type="button" id="spendingNextMonth" class="ghost">Next →</button><button type="button" id="spendingRefresh" class="ghost">Refresh workbook</button></div>
+  spendingBody.innerHTML = `<div class="spending-controls"><button type="button" id="spendingPrevMonth" class="ghost" ${spendingMonth <= spendingMonthWindow().first ? "disabled" : ""}>← Previous</button><label>Month <input id="spendingMonth" type="month" min="${spendingMonthWindow().first}" max="${spendingMonthWindow().last}" value="${spendingMonth}"></label><button type="button" id="spendingNextMonth" class="ghost" ${spendingMonth >= spendingMonthWindow().last ? "disabled" : ""}>Next →</button><button type="button" id="spendingRefresh" class="ghost">Refresh data</button></div>
     <p class="spending-source">Source: <strong>Budget-New.xlsx → Wells Fargo</strong> · ${spendingPayload?.updatedAt ? `Workbook updated ${spendingEscape(spendingPayload.updatedAt.replace("T", " "))}` : "Local workbook connection needed"}. Only this worksheet is included for now.</p>
     ${spendingSearchView()}
     ${spendingError ? `<p class="spending-error">${spendingEscape(spendingError)} The local workbook reader must be running on this computer; earlier bank data is unavailable on remote devices.</p>` : ""}
@@ -120,7 +214,7 @@ function renderSpending() {
   spendingBody.querySelector("#spendingPrevMonth").onclick = () => loadSpending(spendingShiftMonth(spendingMonth, -1));
   spendingBody.querySelector("#spendingNextMonth").onclick = () => loadSpending(spendingShiftMonth(spendingMonth, 1));
   spendingBody.querySelector("#spendingMonth").onchange = event => loadSpending(event.target.value);
-  spendingBody.querySelector("#spendingRefresh").onclick = () => loadSpending(spendingMonth);
+  spendingBody.querySelector("#spendingRefresh").onclick = refreshSpending;
   spendingBody.querySelector("#spendingTarget").onchange = event => { localStorage.setItem(goalKey, String(Math.max(0, Number(event.target.value) || 0))); renderSpending(); };
   spendingBody.querySelector("#spendingCategoryFilter").onchange = event => { spendingCategoryFilter = event.target.value; renderSpending(); };
   spendingBody.querySelector("#spendingSearchInput").oninput = event => { spendingSearchDraft = event.target.value; };
@@ -137,10 +231,16 @@ async function searchSpending(query) {
   spendingSearchLoading = true;
   renderSpending();
   try {
-    const response = await fetch(`http://127.0.0.1:8765/spending-search?q=${encodeURIComponent(query)}`, { cache: "no-store" });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || "Search failed");
+    let payload;
+    if (spendingIsLocal()) {
+      try {
+        const response = await fetch(`http://127.0.0.1:8765/spending-search?q=${encodeURIComponent(query)}`, { cache: "no-store" });
+        payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || "Search failed");
+      } catch { payload = await spendingFirebaseSearch(query); }
+    } else payload = await spendingFirebaseSearch(query);
     if (request !== spendingSearchRequest || !spendingDialog?.open) return;
+    payload.transactions = (payload.transactions || []).filter(row => spendingInWindow(String(row.date || "").slice(0, 7)));
     spendingSearchPayload = payload;
   } catch (error) {
     if (request !== spendingSearchRequest || !spendingDialog?.open) return;
@@ -150,20 +250,32 @@ async function searchSpending(query) {
   renderSpending();
 }
 
+function refreshSpending() {
+  spendingIndexPromise = null;
+  spendingYearCache.clear();
+  loadSpending(spendingMonth);
+}
+
 async function loadSpending(month) {
   spendingMonth = month;
   spendingError = "";
   spendingPayload = null;
   renderSpending();
-  if (window.location.protocol !== "file:" && !/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)) {
-    spendingError = "Wells Fargo transactions are in a workbook on the home computer and are not available on this device. Saved Admin credit-card progress is shown below.";
+  if (!spendingInWindow(month)) {
+    const window = spendingMonthWindow();
+    spendingError = `Wells Fargo data is limited to ${window.first} through ${window.last}.`;
     renderSpending();
     return;
   }
   try {
-    const response = await fetch(`http://127.0.0.1:8765/spending?month=${encodeURIComponent(month)}`, { cache: "no-store" });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || "Workbook could not be read");
+    let payload;
+    if (spendingIsLocal()) {
+      try {
+        const response = await fetch(`http://127.0.0.1:8765/spending?month=${encodeURIComponent(month)}`, { cache: "no-store" });
+        payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || "Workbook could not be read");
+      } catch { payload = await spendingFirebaseMonth(month); }
+    } else payload = await spendingFirebaseMonth(month);
     if (spendingMonth !== month || !spendingDialog?.open) return;
     spendingPayload = payload;
   } catch (error) {
