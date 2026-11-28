@@ -854,7 +854,7 @@
       <div class="dialog-head"><h2 id="adminBillAiTitle">Ask about Admin bills</h2><button type="button" id="closeAdminBillAiDialog" class="icon-button" aria-label="Close bill questions">×</button></div>
       <p>Ask about payments, balances, recurring bills, or your monthly card-payment goal of 20% of the Monthly Budget Fund. Answers use saved Admin bill summaries. Wells Fargo transaction rows are excluded.</p>
       <div class="bill-ai-prompts"><button type="button" data-bill-ai-prompt="Which large balances should I focus on first, considering APR and minimum payments?">Focus large balances</button><button type="button" data-bill-ai-prompt="How close are monthly credit-card payments to 20% of the Monthly Budget Fund?">20% payment goal</button><button type="button" data-bill-ai-prompt="Which recurring bills might overlap, and what should I verify before reducing them?">Review recurring bills</button></div>
-      <form id="adminBillAiForm"><label>Question<textarea id="adminBillAiQuestion" rows="3" required placeholder="Ask a question about your bills"></textarea></label><label>Private sync key (needed on this device to secure questions and answers)<input id="adminBillAiKey" type="password" autocomplete="off" placeholder="Use the Wells Fargo sync key"></label><button type="submit">Ask AI</button></form>
+      <form id="adminBillAiForm"><label>Question<textarea id="adminBillAiQuestion" rows="3" required placeholder="Ask a question about your bills"></textarea></label><label>Private sync key (only needed away from the home computer)<input id="adminBillAiKey" type="password" autocomplete="new-password" placeholder="Paste the Wells Fargo sync key on a phone or other device"></label><button type="submit">Ask AI</button></form>
       <p id="adminBillAiStatus" role="status"></p><div id="adminBillAiAnswer" class="bill-ai-answer" aria-live="polite"></div>
     </div>
   </dialog>
@@ -998,7 +998,7 @@
   <script src="notes-dialog.js?v=2026-11-11-inline-fields-002"></script>
   <script src="app.js?v=2026-11-28-bill-ai-010"></script>
   <script src="spending.js?v=2026-11-28-transactions-007"></script>
-  <script src="bill-ai.js?v=2026-11-28-001"></script>
+  <script src="bill-ai.js?v=2026-11-28-002"></script>
   <script src="bill-records.js?v=2026-11-28-003"></script>
   <script src="hospital-bill.js?v=2026-11-24-balance-after-003"></script>
   <script src="car-service.js?v=2026-10-27-006"></script>

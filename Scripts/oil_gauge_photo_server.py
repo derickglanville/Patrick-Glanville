@@ -1,0 +1,202 @@
+"""Local-only photo reader for the Home Heating Oil dialog.
+
+Run with ``python Scripts/oil_gauge_photo_server.py``. The OpenAI key stays in
+this process; the browser receives only the suggested percentage and reason.
+"""
+
+import json
+import os
+import tempfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from datetime import datetime
+from urllib.parse import parse_qs, urlparse
+
+from oil_tank_folder_sync import read_gauge
+
+
+HOST = "127.0.0.1"
+PORT = 8765
+MAX_BYTES = 12 * 1024 * 1024
+IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+ALLOWED_ORIGINS = {"null", "http://127.0.0.1:5000", "http://localhost:5000", "https://derickglanville.github.io"}
+SPENDING_WORKBOOK = Path(__file__).resolve().parent.parent / "Spending Data" / "Budget-New.xlsx"
+
+
+def spending_category(description):
+    name = description.upper()
+    if "ONLINE TRANSFER" in name or "TRANSFER TO GLANVILLE" in name or "WAY2SAVE" in name:
+        return "Own-account transfer", "transfer"
+    card_payment = ("BANK OF AMERICA PAYMENT", "AMERICAN EXPRESS ACH", "SYF PAYMNT", "CHASE CREDIT CRD EPAY", "APPLECARD GSBANK PAYMENT", "KEY BANK PAYMENT", "CITI CARD ONLINE PAYMENT", "CAPITAL ONE ONLINE PMT", "BEST BUY PAYMENT", "BARCLAYCARD US CREDITCARD", "CITIZENSBANK NA CARD PYMT", "GREENSKY WEB PAY", "WELLS FARGO CREDIT", "QUICKSILVER")
+    if any(label in name for label in card_payment):
+        return "Credit-card and loan payments", "debt"
+    categories = (
+        ("Groceries", ("SHOPRITE", "BJS WHOLESALE", "TRADER JOE", "WAL-MART", "WALMART", "STOP & SHOP", "ALDI")),
+        ("Dining", ("MCDONALD", "RESTAURANT", "PIZZA", "DINER", "DUNKIN", "STARBUCKS", "DOORDASH", "UBER EATS")),
+        ("Transportation", ("GULF OIL", "MTA*", "GEICO", "SHELL OIL", "EXXON", "BP#", "EZPASS", "UBER TRIP")),
+        ("Utilities and subscriptions", ("VERIZON", "YOUTUBETV", "NETFLIX", "NYTIMES", "RING SOLO", "HBO", "SUNRUN", "FIOS", "NYSEG", "EXPERIAN")),
+        ("Medical", ("HOSPITAL", "WPHOSPITAL", "WALGREENS", "PHARMACY", "CVS")),
+        ("Shopping and home", ("AMAZON", "LOWE", "HOME DEPOT", "TARGET", "BEST BUY")),
+    )
+    for category, keywords in categories:
+        if any(keyword in name for keyword in keywords):
+            return category, "spending"
+    return "Other / review", "spending"
+
+
+def spending_data(month):
+    from openpyxl import load_workbook
+    if not SPENDING_WORKBOOK.is_file():
+        raise FileNotFoundError("Spending Data/Budget-New.xlsx was not found on this computer.")
+    workbook = load_workbook(SPENDING_WORKBOOK, read_only=True, data_only=True)
+    try:
+        sheet = workbook["Wells Fargo"]
+        months = set()
+        transactions = []
+        for row in sheet.iter_rows(min_row=4, values_only=True):
+            date, description, deposit, deduct = row[1:5]
+            if not isinstance(date, datetime):
+                continue
+            period = date.strftime("%Y-%m")
+            months.add(period)
+            if period != month or not isinstance(deduct, (int, float)) or deduct <= 0:
+                continue
+            category, kind = spending_category(str(description or ""))
+            transactions.append({"date": date.strftime("%Y-%m-%d"), "description": str(description or "")[:140], "amount": round(float(deduct), 2), "category": category, "kind": kind})
+        return {"month": month, "months": sorted(months, reverse=True), "transactions": transactions, "source": "Budget-New.xlsx · Wells Fargo deductions", "updatedAt": datetime.fromtimestamp(SPENDING_WORKBOOK.stat().st_mtime).isoformat(timespec="minutes")}
+    finally:
+        workbook.close()
+
+
+def spending_search(query):
+    from openpyxl import load_workbook
+    if not SPENDING_WORKBOOK.is_file():
+        raise FileNotFoundError("Spending Data/Budget-New.xlsx was not found on this computer.")
+    words = [word.casefold().rstrip("s") if len(word) > 4 else word.casefold() for word in query.split()]
+    if not words:
+        return {"query": query, "transactions": []}
+    workbook = load_workbook(SPENDING_WORKBOOK, read_only=True, data_only=True)
+    try:
+        matches = []
+        for number, row in enumerate(workbook["Wells Fargo"].iter_rows(min_row=4, values_only=True), start=4):
+            date, description, deposit, deduct, balance = row[1:6]
+            if not isinstance(date, datetime) or not description:
+                continue
+            haystack = str(description).casefold()
+            if not all(word in haystack for word in words):
+                continue
+            matches.append({"date": date.strftime("%Y-%m-%d"), "description": str(description)[:180],
+                            "deposit": round(float(deposit), 2) if isinstance(deposit, (int, float)) else None,
+                            "deduct": round(float(deduct), 2) if isinstance(deduct, (int, float)) else None,
+                            "balance": round(float(balance), 2) if isinstance(balance, (int, float)) else None,
+                            "sheetRow": number})
+        matches.sort(key=lambda item: (item["date"], item["sheetRow"]), reverse=True)
+        return {"query": query, "transactions": matches}
+    finally:
+        workbook.close()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def _headers(self, status, content_type="application/json"):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        origin = self.headers.get("Origin", "null")
+        if origin in ALLOWED_ORIGINS:
+            self.send_header("Access-Control-Allow-Origin", origin)
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
+    def _json(self, status, payload):
+        self._headers(status)
+        self.wfile.write(json.dumps(payload).encode("utf-8"))
+
+    def do_OPTIONS(self):
+        self._headers(204)
+
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/spending-search":
+            query = parse_qs(parsed.query).get("q", [""])[0].strip()
+            if len(query) < 2 or len(query) > 80:
+                self._json(400, {"error": "Enter 2 to 80 characters to search."})
+                return
+            try:
+                self._json(200, spending_search(query))
+            except FileNotFoundError as error:
+                self._json(404, {"error": str(error)})
+            except Exception:
+                self._json(500, {"error": "Could not search the spending workbook."})
+            return
+        if parsed.path == "/spending":
+            month = parse_qs(parsed.query).get("month", [""])[0]
+            if len(month) != 7 or month[4] != "-" or not month[:4].isdigit() or not month[5:].isdigit() or not 1 <= int(month[5:]) <= 12:
+                self._json(400, {"error": "Provide a month as YYYY-MM."})
+                return
+            try:
+                self._json(200, spending_data(month))
+            except (FileNotFoundError, KeyError) as error:
+                self._json(404, {"error": str(error)})
+            except Exception:
+                self._json(500, {"error": "Could not read the spending workbook."})
+            return
+        if parsed.path != "/health":
+            self._json(404, {"error": "Not found"})
+            return
+        self._json(200, {"ready": bool(os.environ.get("OPENAI_API_KEY"))})
+
+    def do_POST(self):
+        if self.path == "/bill-ai":
+            if self.headers.get("Origin", "null") not in ALLOWED_ORIGINS:
+                self._json(403, {"error": "This page is not allowed to request bill analysis."})
+                return
+            size = int(self.headers.get("Content-Length", "0") or "0")
+            if self.headers.get("Content-Type", "").split(";", 1)[0].lower() != "application/json" or not 0 < size <= 85000:
+                self._json(400, {"error": "Send a compact bill question as JSON."})
+                return
+            if not os.environ.get("OPENAI_API_KEY"):
+                self._json(503, {"error": "OPENAI_API_KEY is not configured on this computer."})
+                return
+            try:
+                from bill_ai_worker import answer_question
+                from openai import OpenAI
+                payload = json.loads(self.rfile.read(size))
+                result = answer_question(OpenAI(), payload)
+                self._json(200, {"answer": result})
+            except ValueError as error:
+                self._json(400, {"error": str(error)})
+            except Exception:
+                self._json(502, {"error": "The AI service is unavailable. Please try again."})
+            return
+        if self.path != "/read-gauge":
+            self._json(404, {"error": "Not found"})
+            return
+        if not os.environ.get("OPENAI_API_KEY"):
+            self._json(503, {"error": "OPENAI_API_KEY is not configured on this computer."})
+            return
+        kind = self.headers.get("Content-Type", "").split(";", 1)[0].lower()
+        size = int(self.headers.get("Content-Length", "0") or "0")
+        if kind not in IMAGE_TYPES or size < 1 or size > MAX_BYTES:
+            self._json(400, {"error": "Choose a JPEG, PNG, or WebP photo under 12 MB."})
+            return
+        body = self.rfile.read(size)
+        path = None
+        try:
+            with tempfile.NamedTemporaryFile(suffix=IMAGE_TYPES[kind], delete=False) as photo:
+                photo.write(body)
+                path = Path(photo.name)
+            percent, explanation = read_gauge(path, allow_medium=True)
+            self._json(200, {"percent": percent, "explanation": explanation})
+        except (ValueError, RuntimeError) as error:
+            self._json(422, {"error": str(error)})
+        except Exception:
+            self._json(502, {"error": "The automatic reader is unavailable. Use manual markings."})
+        finally:
+            if path:
+                path.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()

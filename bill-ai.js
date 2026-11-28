@@ -41,7 +41,7 @@
     const encoded = keyInput.value.trim() || sessionStorage.getItem("admin-spending-sync-key") || localStorage.getItem("admin-spending-sync-key") || "";
     let bytes;
     try { bytes = unbase64(encoded); } catch { bytes = null; }
-    if (!bytes || bytes.length !== 32) throw new Error("Enter the private Wells Fargo sync key to secure the AI question on this device.");
+    if (!bytes || bytes.length !== 32) throw new Error("On a phone or other remote device, paste the 44-character Wells Fargo sync key. A saved password will not unlock it. On the home computer, make sure the local helper is running.");
     sessionStorage.setItem("admin-spending-sync-key", encoded);
     return crypto.subtle.importKey("raw", bytes, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
   }
@@ -58,11 +58,21 @@
   }
 
   async function ask(text) {
+    const id = crypto.randomUUID();
+    const payload = { id, question: text.slice(0, 700), summary: billSummary(), createdAt: new Date().toISOString() };
+    // The home computer can call its loopback helper directly, without a sync
+    // key. Other devices use the encrypted Firebase queue below.
+    try {
+      const response = await fetch("http://127.0.0.1:8765/bill-ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: AbortSignal.timeout(25000) });
+      const local = await response.json();
+      if (!response.ok) throw new Error(local.error || "The home-computer AI service could not answer.");
+      return local.answer;
+    } catch (error) {
+      if (error.message && !/fetch|network|abort|timeout/i.test(error.message)) throw error;
+    }
     const client = await window.__firebaseInitPromise;
     if (!client?.db) throw new Error("Firebase is unavailable. Connect before asking a bill question.");
     const key = await cryptoKey();
-    const id = crypto.randomUUID();
-    const payload = { id, question: text.slice(0, 700), summary: billSummary(), createdAt: new Date().toISOString() };
     const encrypted = await encrypt(payload, key, queueId);
     await client.setDoc(client.doc(client.db, "tracker_state", queueId), { ...encrypted, encrypted: true, id, createdAt: payload.createdAt });
     status.textContent = "Question sent securely. Waiting for the home computer to answer…";
