@@ -11,6 +11,7 @@
   const keyInput = document.querySelector("#adminBillAiKey");
   const queueId = "admin-glanville-budget-ai-request";
   const replyId = "admin-glanville-budget-ai-response";
+  const build = "2026-11-28-004";
   const money = value => {
     const number = Number(String(value ?? 0).replace(/[$,%]/g, ""));
     return Number.isFinite(number) ? Math.max(0, number) : 0;
@@ -76,8 +77,12 @@
     }
     const client = await window.__firebaseInitPromise;
     if (!client?.db) throw new Error("Firebase is unavailable. Connect before asking a bill question.");
-    const key = await cryptoKey();
-    const encrypted = await encrypt(payload, key, queueId);
+    let key;
+    try { key = await cryptoKey(); }
+    catch (error) { throw new Error(`Sync key: ${error.message || "could not unlock"}`); }
+    let encrypted;
+    try { encrypted = await encrypt(payload, key, queueId); }
+    catch (error) { throw new Error(`Encrypting question: ${error.message || "failed"}`); }
     try { await client.setDoc(client.doc(client.db, "tracker_state", queueId), { ...encrypted, encrypted: true, id, createdAt: payload.createdAt }); }
     catch (error) { throw new Error(`Could not send the encrypted question to Firebase: ${error.message || "connection failed"}`); }
     status.textContent = "Question sent securely. Waiting for the home computer to answer…";
@@ -87,7 +92,9 @@
       try { snapshot = await client.getDocFromServer(client.doc(client.db, "tracker_state", replyId)); }
       catch (error) { throw new Error(`Could not check the AI reply in Firebase: ${error.message || "connection failed"}`); }
       if (!snapshot.exists() || snapshot.data().id !== id) continue;
-      const result = await decrypt(snapshot.data(), key, replyId);
+      let result;
+      try { result = await decrypt(snapshot.data(), key, replyId); }
+      catch (error) { throw new Error(`Decrypting AI reply: ${error.message || "failed"}`); }
       if (result.id !== id) continue;
       if (result.error) throw new Error(result.error);
       return result.answer;
@@ -95,7 +102,7 @@
     throw new Error("No answer yet. The home computer's bill AI worker must be running; try again when it is on.");
   }
 
-  document.querySelector("#adminBillAiBtn")?.addEventListener("click", () => { if (isAdminClient()) dialog.showModal(); });
+  document.querySelector("#adminBillAiBtn")?.addEventListener("click", () => { if (isAdminClient()) { status.textContent = `Bill AI ${build} · Ready`; dialog.showModal(); } });
   document.querySelector("#closeAdminBillAiDialog")?.addEventListener("click", () => dialog.close());
   dialog?.querySelectorAll("[data-bill-ai-prompt]").forEach(button => button.addEventListener("click", () => { question.value = button.dataset.billAiPrompt; question.focus(); }));
   form?.addEventListener("submit", async event => {
