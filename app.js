@@ -2106,6 +2106,8 @@ const billRemaining = document.querySelector("#billRemaining");
 const billCashFlow = document.querySelector("#billCashFlow");
 const billCoverage = document.querySelector("#billCoverage");
 const billPastDue = document.querySelector("#billPastDue");
+const billBalanceProgressCard = document.querySelector("#billBalanceProgressCard");
+const billBalanceProgress = document.querySelector("#billBalanceProgress");
 const adminProposedPreviewStatus = document.querySelector("#adminProposedPreviewStatus");
 const budgetAlert = document.querySelector("#budgetAlert");
 const upcomingBillsBanner = document.querySelector("#upcomingBillsBanner");
@@ -9826,6 +9828,31 @@ function refreshAdminBills() {
   render();
 }
 
+function calculateBillBalanceProgress(month) {
+  const priorMonth = shiftMonthString(month, -1);
+  const priorBills = state.monthlyBudgets?.[priorMonth]?.bills;
+  if (!Array.isArray(priorBills)) return { priorMonth, available: false };
+  const balancesByBill = bills => {
+    const balances = new Map();
+    for (const bill of bills) {
+      const key = String(bill.templateKey || bill.name || "").trim().toLowerCase();
+      if (key) balances.set(key, (balances.get(key) || 0) + normalizeMoney(bill.currentBalance));
+    }
+    return balances;
+  };
+  const previous = balancesByBill(priorBills);
+  const current = balancesByBill(state.bills || []);
+  const matched = [...previous.keys()].filter(key => current.has(key));
+  if (!matched.length) return { priorMonth, available: false };
+  const previousTotal = matched.reduce((sum, key) => sum + previous.get(key), 0);
+  const currentTotal = matched.reduce((sum, key) => sum + current.get(key), 0);
+  return { priorMonth, available: true, count: matched.length,
+    previousTotal: Math.round(previousTotal * 100) / 100,
+    currentTotal: Math.round(currentTotal * 100) / 100,
+    change: Math.round((previousTotal - currentTotal) * 100) / 100,
+    unmatched: previous.size + current.size - matched.length * 2 };
+}
+
 function updateBillTotals() {
   const monthlyBudgetFund = normalizeMoney(state.monthlyBudgetFund);
   const displayBills = getBillsForCurrentDisplay();
@@ -9908,6 +9935,20 @@ function updateBillTotals() {
   }
   billPastDue.textContent = pastDue;
   billPastDue.parentElement?.setAttribute("title", `${pastDue} scheduled bill${pastDue === 1 ? " is" : "s are"} past due.`);
+  if (billBalanceProgressCard && billBalanceProgress) {
+    billBalanceProgressCard.hidden = !isAdminClient();
+    if (isAdminClient()) {
+      const progress = calculateBillBalanceProgress(state.billMonth || defaultBillMonth());
+      const priorLabel = formatBudgetMonthLabel(progress.priorMonth);
+      billBalanceProgress.textContent = !progress.available ? "—"
+        : progress.change > 0 ? `↓ ${formatCurrency(progress.change)}`
+        : progress.change < 0 ? `↑ ${formatCurrency(-progress.change)}` : "$0.00";
+      billBalanceProgressCard.querySelector("span").textContent = `Balances vs ${priorLabel}`;
+      billBalanceProgressCard.title = !progress.available
+        ? `No comparable saved bill balances are available for ${priorLabel}. Save both months to see progress.`
+        : `${progress.count} bills present in both months, including hidden bills. ${priorLabel} balances ${formatCurrency(progress.previousTotal)} − selected-month balances ${formatCurrency(progress.currentTotal)} = ${formatSignedCurrency(progress.change)}. A down arrow means balances fell; an up arrow means they rose. ${progress.unmatched} bills present in only one month are excluded to avoid false progress. Preview and simulation values are excluded.`;
+    }
+  }
   if (adminProposedPreviewStatus) {
     adminProposedPreviewStatus.hidden = !proposedPreviewActive;
     adminProposedPreviewStatus.textContent = proposedSummary.count
