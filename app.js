@@ -6056,6 +6056,7 @@ async function initializeSharedDataSource() {
       await subscribeToSharedState();
       window.__firebaseInitStage = "live-sync-active";
     }
+    startScheduledFirebaseRefresh();
   } catch (error) {
     supabaseEnabled = false;
     window.__firebaseInitStage = "init-catch";
@@ -6063,6 +6064,53 @@ async function initializeSharedDataSource() {
     supabaseStatus = `Firebase Firestore unavailable: ${error.message}`;
     updateDataStoreStatus();
   }
+}
+
+let scheduledFirebaseRefreshTimer = null;
+let scheduledFirebaseRefreshBusy = false;
+let scheduledFirebaseRefreshLastAttempt = 0;
+const scheduledFirebaseRefreshLastSuccess = new Map();
+
+function currentEasternRefreshSlot(at = new Date()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(at).filter(part => part.type !== "literal").map(part => [part.type, part.value]));
+  const minutes = Number(parts.hour) * 60 + Number(parts.minute);
+  const slot = minutes >= 18 * 60 + 30 ? "18:30" : minutes >= 10 * 60 + 30 ? "10:30" : "";
+  return slot ? `${parts.year}-${parts.month}-${parts.day} ${slot} ET` : "";
+}
+
+async function checkScheduledFirebaseRefresh() {
+  if (document.visibilityState === "hidden" || !supabaseEnabled || !activeClientId || !getSupabaseStateId()) return;
+  const slot = currentEasternRefreshSlot();
+  if (!slot || scheduledFirebaseRefreshBusy || pendingLocalSharedSaveAt || sharedSaveInFlight) return;
+  const markerKey = `${getStorageKey()}:last-scheduled-firebase-refresh`;
+  if (scheduledFirebaseRefreshLastSuccess.get(markerKey) === slot) return;
+  try { if (localStorage.getItem(`${getStorageKey()}:pending-save`)) return; } catch { /* The in-memory pending flag remains authoritative. */ }
+  try { if (localStorage.getItem(markerKey) === slot) return; } catch { /* Local storage is optional. */ }
+  if (Date.now() - scheduledFirebaseRefreshLastAttempt < 5 * 60 * 1000) return;
+  scheduledFirebaseRefreshLastAttempt = Date.now();
+  scheduledFirebaseRefreshBusy = true;
+  try {
+    await pullLatestSharedState();
+    scheduledFirebaseRefreshLastSuccess.set(markerKey, slot);
+    try { localStorage.setItem(markerKey, slot); } catch { /* Live state is still current. */ }
+  } catch (error) {
+    supabaseStatus = `Scheduled Firebase refresh failed: ${error.message}; local data was preserved`;
+    updateDataStoreStatus();
+  } finally {
+    scheduledFirebaseRefreshBusy = false;
+  }
+}
+
+function startScheduledFirebaseRefresh() {
+  if (scheduledFirebaseRefreshTimer) return;
+  scheduledFirebaseRefreshTimer = window.setInterval(checkScheduledFirebaseRefresh, 60 * 1000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") checkScheduledFirebaseRefresh();
+  });
+  checkScheduledFirebaseRefresh();
 }
 
 function stopSharedStateSync() {
