@@ -2108,6 +2108,13 @@ const billCoverage = document.querySelector("#billCoverage");
 const billPastDue = document.querySelector("#billPastDue");
 const billBalanceProgressCard = document.querySelector("#billBalanceProgressCard");
 const billBalanceProgress = document.querySelector("#billBalanceProgress");
+const billBalanceProgressExplain = document.querySelector("#billBalanceProgressExplain");
+const billBalanceProgressDetails = document.querySelector("#billBalanceProgressDetails");
+billBalanceProgressExplain?.addEventListener("click", () => {
+  if (!billBalanceProgressDetails) return;
+  billBalanceProgressDetails.hidden = !billBalanceProgressDetails.hidden;
+  billBalanceProgressExplain.setAttribute("aria-expanded", String(!billBalanceProgressDetails.hidden));
+});
 const billProgressExcludeGreenSky = document.querySelector("#billProgressExcludeGreenSky");
 const billProgressFilterKey = "admin-balance-progress-exclude-green-sky";
 try { if (billProgressExcludeGreenSky) billProgressExcludeGreenSky.checked = localStorage.getItem(billProgressFilterKey) === "true"; } catch { /* This display preference is optional. */ }
@@ -2282,6 +2289,13 @@ const BILL_COLUMN_SUM_CONFIG = {
       bill.apr
     )
   },
+  "bill-col-principal-paid": {
+    label: "Principal paid",
+    getValue: bill => normalizeMoney(bill.paidAmount) - calculateMonthlyInterestPortion(
+      getEffectiveBillInterestBalance(bill),
+      bill.apr
+    )
+  },
   "bill-col-prev-bal": {
     label: "Previous balance",
     getValue: bill => getEffectiveBillPreviousBalance(bill)
@@ -2325,6 +2339,7 @@ const BILL_HEADER_TOOLTIPS = {
   "Type": "Bill category used for planning and payoff rules.",
   "APR": "Annual percentage rate. It is used to estimate monthly interest and the payoff date.",
   "Interest Paid": "Estimated monthly interest: Previous Balance × APR ÷ 12. During Preview Proposed Reductions, it uses the temporarily reduced Current Balance. Click to view the column total.",
+  "Principal Paid": "Paid Amt minus estimated Interest Paid for this month. A negative value means the recorded payment is below the estimated interest. This is a planning estimate, not a bank-reported principal amount. Click to view the column total.",
   "Prev Bal": "Balance carried into the selected month from the prior month’s closing balance. Click to view the column total.",
   "Current Bal": "Current recorded balance for the selected month. Click to view the column total.",
   "Proposed": "Optional one-time cash reduction. Turn on Preview Proposed Reductions, then select an amount to temporarily subtract it from Current Bal and recalculate the grid. The saved actual balance is never changed.",
@@ -7753,7 +7768,9 @@ function renderBills() {
 
   const buildBillTotalsRow = billsForTotals => {
     const totals = billsForTotals.reduce((acc, bill) => {
-      acc.interestPaid += calculateMonthlyInterestPortion(getEffectiveBillInterestBalance(bill), bill.apr);
+      const interestPaid = calculateMonthlyInterestPortion(getEffectiveBillInterestBalance(bill), bill.apr);
+      acc.interestPaid += interestPaid;
+      acc.principalPaid += normalizeMoney(bill.paidAmount) - interestPaid;
       acc.previousBalance += getEffectiveBillPreviousBalance(bill);
       acc.currentBalance += getEffectiveBillCurrentBalance(bill);
       acc.proposed += normalizeMoney(bill.proposedAmount);
@@ -7766,6 +7783,7 @@ function renderBills() {
       return acc;
     }, {
       interestPaid: 0,
+      principalPaid: 0,
       previousBalance: 0,
       currentBalance: 0,
       proposed: 0,
@@ -7790,6 +7808,7 @@ function renderBills() {
       <div class="budget-bill-total-cell bill-col-type">-</div>
       <div class="budget-bill-total-cell bill-col-apr">-</div>
       <div class="budget-bill-total-cell bill-col-interest-paid">${escapeHtml(formatCurrency(totals.interestPaid))}</div>
+      <div class="budget-bill-total-cell bill-col-principal-paid" title="Total Paid Amt minus total estimated Interest Paid">${escapeHtml(formatSignedCurrency(totals.principalPaid))}</div>
       <div class="budget-bill-total-cell bill-col-prev-bal">${escapeHtml(formatCurrency(totals.previousBalance))}</div>
       <div class="budget-bill-total-cell bill-col-current-bal">${escapeHtml(formatSignedCurrency(totals.currentBalance))}</div>
       <div class="budget-bill-total-cell bill-col-proposed">${isAdminProposedPreviewActive() ? escapeHtml(formatCurrency(totals.proposed)) : "—"}</div>
@@ -7829,6 +7848,7 @@ function renderBills() {
     const effectiveCurrentBalance = getEffectiveBillCurrentBalance(bill);
     const creditLineTooltip = getCreditLineAvailabilityTooltip(bill.creditLimit, effectiveCurrentBalance, isAdminProposedPreviewActive() && normalizeMoney(bill.proposedAmount) > 0);
     const interestPaid = calculateMonthlyInterestPortion(getEffectiveBillInterestBalance(bill), bill.apr);
+    const principalPaid = normalizeMoney(bill.paidAmount) - interestPaid;
     const interestPriority = getAdminInterestPriority(bill, interestPaid, recommendedPayment);
     const balanceDiff = effectiveCurrentBalance - effectivePreviousBalance;
     const notesDisplay = bill.status === "Paid"
@@ -7862,6 +7882,10 @@ function renderBills() {
       <label class="budget-bill-field bill-col-interest-paid">
         <span>Interest paid</span>
         <input class="bill-interest-paid" type="text" value="${escapeAttribute(formatCurrency(interestPaid))}" aria-label="Interest paid" readonly>
+      </label>
+      <label class="budget-bill-field bill-col-principal-paid" title="Paid Amt minus estimated Interest Paid; a negative result means the payment is below estimated interest.">
+        <span>Principal paid</span>
+        <input class="bill-principal-paid" type="text" value="${escapeAttribute(formatSignedCurrency(principalPaid))}" aria-label="Principal paid" readonly>
       </label>
       <label class="budget-bill-field bill-col-prev-bal">
         <span>Previous balance</span>
@@ -8096,7 +8120,7 @@ function renderBills() {
     billListHeader.classList.toggle("is-simple", usesSimpleBills);
     billListHeader.innerHTML = usesSimpleBills
       ? "<span class=\"budget-bill-selector-header\"></span><span>Bill</span><span>Prev Bal</span><span>Current Bal</span><span>Amount</span><span>Due</span><span>Date Paid</span><span>Status</span><span>Notes</span><span>Actions</span>"
-      : "<span class=\"budget-bill-selector-header bill-col-selector\"></span><span class=\"bill-col bill-col-name\">Bill</span><span class=\"bill-col bill-col-type\">Type</span><span class=\"bill-col bill-col-apr\">APR</span><span class=\"bill-col bill-col-interest-paid is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum interest paid column\">Interest Paid</span><span class=\"bill-col bill-col-prev-bal is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum previous balance column\">Prev Bal</span><span class=\"bill-col bill-col-current-bal is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum current balance column\">Current Bal</span><span class=\"bill-col bill-col-proposed is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum proposed reductions column\">Proposed</span><span class=\"bill-col bill-col-diff is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum difference column\">Diff</span><span class=\"bill-col bill-col-payment-priority\" title=\"Paid bills where interest consumes more than the principal portion\">Pay More</span><span class=\"bill-col bill-col-credit-line is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum credit line column\">Credit Line</span><span class=\"bill-col bill-col-available-credit is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum available credit column\">Available Credit</span><span class=\"bill-col bill-col-due-amt is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum due amount column\">Due Amt</span><span class=\"bill-col bill-col-paid-amt is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum paid amount column\">Paid Amt</span><span class=\"bill-col bill-col-recommended is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum recommended payment column\">Recommended</span><span class=\"bill-col bill-col-payoff-date\">Expected Paid Off Date</span><span class=\"bill-col bill-col-tran\">Tran #</span><span class=\"bill-col bill-col-due-date\">Due</span><span class=\"bill-col bill-col-date-paid\">Date Paid</span><span class=\"bill-col bill-col-credit-percent\">% Credit</span><span class=\"bill-col bill-col-status\">Status</span><span class=\"bill-col bill-col-notes\">Notes</span><span class=\"bill-col bill-col-observation\">Saved Balances <button type=\"button\" class=\"all-bill-history-launch\" aria-label=\"Open all bill charts for balance progress, interest impact, payments made, and payoff scenarios\" title=\"Open all bill charts: balance trends, interest impact, payments made, and payoff scenarios\"><span aria-hidden=\"true\">▥</span><span>All Bills<br>Charts</span></button></span><span class=\"bill-col bill-col-actions\">Actions</span><span class=\"bill-col bill-col-special-note\">Special Note</span>";
+      : "<span class=\"budget-bill-selector-header bill-col-selector\"></span><span class=\"bill-col bill-col-name\">Bill</span><span class=\"bill-col bill-col-type\">Type</span><span class=\"bill-col bill-col-apr\">APR</span><span class=\"bill-col bill-col-interest-paid is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum interest paid column\">Interest Paid</span><span class=\"bill-col bill-col-principal-paid is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum principal paid column\">Principal Paid</span><span class=\"bill-col bill-col-prev-bal is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum previous balance column\">Prev Bal</span><span class=\"bill-col bill-col-current-bal is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum current balance column\">Current Bal</span><span class=\"bill-col bill-col-proposed is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum proposed reductions column\">Proposed</span><span class=\"bill-col bill-col-diff is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum difference column\">Diff</span><span class=\"bill-col bill-col-payment-priority\" title=\"Paid bills where interest consumes more than the principal portion\">Pay More</span><span class=\"bill-col bill-col-credit-line is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum credit line column\">Credit Line</span><span class=\"bill-col bill-col-available-credit is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum available credit column\">Available Credit</span><span class=\"bill-col bill-col-due-amt is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum due amount column\">Due Amt</span><span class=\"bill-col bill-col-paid-amt is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum paid amount column\">Paid Amt</span><span class=\"bill-col bill-col-recommended is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum recommended payment column\">Recommended</span><span class=\"bill-col bill-col-payoff-date\">Expected Paid Off Date</span><span class=\"bill-col bill-col-tran\">Tran #</span><span class=\"bill-col bill-col-due-date\">Due</span><span class=\"bill-col bill-col-date-paid\">Date Paid</span><span class=\"bill-col bill-col-credit-percent\">% Credit</span><span class=\"bill-col bill-col-status\">Status</span><span class=\"bill-col bill-col-notes\">Notes</span><span class=\"bill-col bill-col-observation\">Saved Balances <button type=\"button\" class=\"all-bill-history-launch\" aria-label=\"Open all bill charts for balance progress, interest impact, payments made, and payoff scenarios\" title=\"Open all bill charts: balance trends, interest impact, payments made, and payoff scenarios\"><span aria-hidden=\"true\">▥</span><span>All Bills<br>Charts</span></button></span><span class=\"bill-col bill-col-actions\">Actions</span><span class=\"bill-col bill-col-special-note\">Special Note</span>";
     if (!usesSimpleBills) {
       billListHeader.querySelector(".bill-col-payoff-date")?.insertAdjacentHTML(
         "afterend",
@@ -9726,6 +9750,7 @@ function updateBillFromRow(row, options = {}) {
   if (isAdminClient()) {
     const differenceInput = getField(".bill-balance-diff");
     const interestInput = getField(".bill-interest-paid");
+    const principalInput = getField(".bill-principal-paid");
     const recommendedInput = getField(".bill-recommended-payment");
     const creditPercent = calculateCreditRemainingPercent(bill);
     if (differenceInput) {
@@ -9735,6 +9760,11 @@ function updateBillFromRow(row, options = {}) {
     }
     if (interestInput) {
       interestInput.value = formatCurrency(calculateMonthlyInterestPortion(bill.previousBalance, bill.apr));
+    }
+    if (principalInput) {
+      principalInput.value = formatSignedCurrency(
+        normalizeMoney(bill.paidAmount) - calculateMonthlyInterestPortion(bill.previousBalance, bill.apr)
+      );
     }
     if (recommendedInput) {
       const recommendations = calculateRecommendedBillPayments(state.bills);
@@ -9856,11 +9886,49 @@ function calculateBillBalanceProgress(month, excludeGreenSky = false) {
   if (!matched.length) return { priorMonth, available: false };
   const previousTotal = matched.reduce((sum, key) => sum + previous.get(key), 0);
   const currentTotal = matched.reduce((sum, key) => sum + current.get(key), 0);
+  const principalByBill = new Map();
+  for (const bill of state.bills || []) {
+    const key = String(bill.templateKey || bill.name || "").trim().toLowerCase();
+    if (!matched.includes(key)) continue;
+    const estimatedInterest = calculateMonthlyInterestPortion(getEffectiveBillInterestBalance(bill), bill.apr);
+    principalByBill.set(key, (principalByBill.get(key) || 0) + normalizeMoney(bill.paidAmount) - estimatedInterest);
+  }
+  const comparablePrincipal = matched.reduce((sum, key) => sum + (principalByBill.get(key) || 0), 0);
+  const details = matched.map(key => ({
+    name: (state.bills || []).find(bill => String(bill.templateKey || bill.name || "").trim().toLowerCase() === key)?.name || key,
+    previous: previous.get(key),
+    current: current.get(key),
+    principal: principalByBill.get(key) || 0,
+    otherMovement: (current.get(key) - previous.get(key)) + (principalByBill.get(key) || 0)
+  }));
   return { priorMonth, available: true, count: matched.length,
     previousTotal: Math.round(previousTotal * 100) / 100,
     currentTotal: Math.round(currentTotal * 100) / 100,
     change: Math.round((previousTotal - currentTotal) * 100) / 100,
+    comparablePrincipal: Math.round(comparablePrincipal * 100) / 100,
+    otherMovement: Math.round((comparablePrincipal - (previousTotal - currentTotal)) * 100) / 100,
+    details,
     unmatched: previous.size + current.size - matched.length * 2 };
+}
+
+function renderBillBalanceProgressDetails(progress, priorLabel, displayBills, excludeGreenSky) {
+  if (!billBalanceProgressDetails) return;
+  if (!progress.available) {
+    billBalanceProgressDetails.innerHTML = `<h3>Monthly balance change</h3><p>No matching saved bill balances are available for ${escapeHtml(priorLabel)} and the selected month.</p>`;
+    return;
+  }
+  const tableBills = displayBills.filter(bill => !bill.hidden && (state.billGroupView === "full" || getBillDueGroup(bill) === state.billGroupView));
+  const tablePrincipal = tableBills.reduce((sum, bill) => sum + normalizeMoney(bill.paidAmount) - calculateMonthlyInterestPortion(getEffectiveBillInterestBalance(bill), bill.apr), 0);
+  const scopeDifference = tablePrincipal - progress.comparablePrincipal;
+  const notableRows = [...progress.details].sort((a, b) => Math.abs(b.otherMovement) - Math.abs(a.otherMovement)).slice(0, 8);
+  billBalanceProgressDetails.innerHTML = `
+    <h3>Why principal paid and balance change differ</h3>
+    <p><strong>Principal Paid in the current table:</strong> ${escapeHtml(formatSignedCurrency(tablePrincipal))}. This is Paid Amt minus estimated Interest Paid for visible rows in the selected bill group.</p>
+    <p><strong>Principal estimate for comparable bills:</strong> ${escapeHtml(formatSignedCurrency(progress.comparablePrincipal))}. Difference from the current table: ${escapeHtml(formatSignedCurrency(scopeDifference))}. The balance comparison includes hidden bills present in both months, but excludes Third Federal, Yorktown Taxes, ${excludeGreenSky ? "Green Sky, " : ""}and bills absent from either month.</p>
+    <p><strong>Reconciliation:</strong> ${escapeHtml(formatSignedCurrency(progress.comparablePrincipal))} comparable principal − ${escapeHtml(formatSignedCurrency(progress.otherMovement))} net other movement = <strong>${escapeHtml(formatSignedCurrency(progress.change))} ${progress.change < 0 ? "balance increase" : "balance reduction"}</strong> since ${escapeHtml(priorLabel)}. Positive other movement offsets principal payments. Negative other movement adds to the reduction.</p>
+    <p>Other movement is inferred from saved balances. It can include purchases, posted interest, fees, credits, transfers, corrections, or timing. This view cannot identify the exact cause without transaction records; Interest Paid is an estimate.</p>
+    <div class="bill-balance-progress-table-wrap"><table><thead><tr><th>Bill</th><th>${escapeHtml(priorLabel)} balance</th><th>Current balance</th><th>Principal estimate</th><th>Other movement</th></tr></thead><tbody>${notableRows.map(item => `<tr><th>${escapeHtml(item.name)}</th><td>${escapeHtml(formatCurrency(item.previous))}</td><td>${escapeHtml(formatCurrency(item.current))}</td><td>${escapeHtml(formatSignedCurrency(item.principal))}</td><td>${escapeHtml(formatSignedCurrency(item.otherMovement))}</td></tr>`).join("")}</tbody></table></div>
+    <small>Largest absolute differences shown first. Other movement = current balance − prior balance + estimated principal.</small>`;
 }
 
 function updateBillTotals() {
@@ -9947,6 +10015,7 @@ function updateBillTotals() {
   billPastDue.parentElement?.setAttribute("title", `${pastDue} scheduled bill${pastDue === 1 ? " is" : "s are"} past due.`);
   if (billBalanceProgressCard && billBalanceProgress) {
     billBalanceProgressCard.hidden = !isAdminClient();
+    if (!isAdminClient() && billBalanceProgressDetails) billBalanceProgressDetails.hidden = true;
     if (isAdminClient()) {
       const excludeGreenSky = Boolean(billProgressExcludeGreenSky?.checked);
       const progress = calculateBillBalanceProgress(state.billMonth || defaultBillMonth(), excludeGreenSky);
@@ -9958,6 +10027,7 @@ function updateBillTotals() {
       billBalanceProgressCard.title = !progress.available
         ? `No comparable saved bill balances are available for ${priorLabel}. Third Federal and Yorktown Taxes are excluded${excludeGreenSky ? "; Green Sky is also excluded" : ""}. Save both months to see progress.`
         : `${progress.count} bills present in both months, including hidden bills. Third Federal and Yorktown Taxes are excluded because they have a long payoff horizon. Green Sky is ${excludeGreenSky ? "excluded by your checkbox" : "included"}. ${priorLabel} balances ${formatCurrency(progress.previousTotal)} − selected-month balances ${formatCurrency(progress.currentTotal)} = ${formatSignedCurrency(progress.change)}. A down arrow means balances fell; an up arrow means they rose. ${progress.unmatched} other bills present in only one month are excluded to avoid false progress. Preview and simulation values are excluded.`;
+      renderBillBalanceProgressDetails(progress, priorLabel, displayBills, excludeGreenSky);
     }
   }
   if (adminProposedPreviewStatus) {

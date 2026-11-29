@@ -873,6 +873,16 @@ textarea {
 #budgetPanel .budget-metrics article.bill-balance-progress span { color: #361b54; font-weight: 700; }
 #budgetPanel .budget-metrics .bill-progress-filter { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: .72rem; line-height: 1.1; cursor: pointer; white-space: nowrap; }
 #budgetPanel .budget-metrics .bill-progress-filter input { width: 14px; height: 14px; margin: 0; accent-color: #66319c; }
+#budgetPanel .bill-balance-progress #billBalanceProgressExplain { width: fit-content; min-height: 20px; margin-top: 3px; padding: 1px 5px; border: 1px solid #6d3a9b; border-radius: 4px; background: #f3e8ff; color: #361b54; font-size: .69rem; font-weight: 800; cursor: pointer; }
+#budgetPanel .bill-balance-progress-details { margin: 7px 0 9px; padding: 10px 12px; border: 1px solid #a37ac7; border-radius: 8px; background: #f6efff; color: #32194d; font-size: .8rem; }
+#budgetPanel .bill-balance-progress-details[hidden] { display: none; }
+#budgetPanel .bill-balance-progress-details h3 { margin: 0 0 6px; font-size: .92rem; }
+#budgetPanel .bill-balance-progress-details p { margin: 5px 0; line-height: 1.4; }
+#budgetPanel .bill-balance-progress-details small { display: block; margin-top: 7px; }
+#budgetPanel .bill-balance-progress-table-wrap { max-height: 260px; overflow: auto; margin-top: 8px; }
+#budgetPanel .bill-balance-progress-table-wrap table { width: 100%; border-collapse: collapse; font-size: .76rem; }
+#budgetPanel .bill-balance-progress-table-wrap th, #budgetPanel .bill-balance-progress-table-wrap td { padding: 4px 6px; border: 1px solid #d2b9e8; text-align: right; }
+#budgetPanel .bill-balance-progress-table-wrap th:first-child { text-align: left; }
 
 .budget-metrics article.is-negative {
   border-color: #c94b4b;
@@ -1428,6 +1438,7 @@ textarea {
 .budget-panel-admin-mini .bill-col-type,
 .budget-panel-admin-mini .bill-col-apr,
 .budget-panel-admin-mini .bill-col-interest-paid,
+.budget-panel-admin-mini .bill-col-principal-paid,
 .budget-panel-admin-mini .bill-col-payment-priority,
 .budget-panel-admin-mini .bill-col-prev-bal,
 .budget-panel-admin-mini .bill-col-credit-line,
@@ -1853,6 +1864,7 @@ textarea {
 .budget-bill-item:not(.budget-bill-item-simple) .bill-amount,
 .budget-bill-item:not(.budget-bill-item-simple) .bill-paid-amount,
 .budget-bill-item:not(.budget-bill-item-simple) .bill-interest-paid,
+.budget-bill-item:not(.budget-bill-item-simple) .bill-principal-paid,
 .budget-bill-item:not(.budget-bill-item-simple) .bill-recommended-payment,
 .budget-bill-item:not(.budget-bill-item-simple) .bill-transaction-number,
 .budget-bill-item:not(.budget-bill-item-simple) .bill-due,
@@ -4595,6 +4607,7 @@ body[data-device-layout="compact"] .budget-panel-popout .budget-bill-list-simple
 }
 /* Keep the payment cues on the actual amounts instead of the grid headers. */
 .budget-bill-item:not(.budget-bill-item-simple) .bill-interest-paid,
+.budget-bill-item:not(.budget-bill-item-simple) .bill-principal-paid,
 .budget-bill-item:not(.budget-bill-item-simple) .bill-recommended-payment,
 .budget-bill-item:not(.budget-bill-item-simple) .bill-paid-amount {
   border-width: 1px;
@@ -4606,6 +4619,12 @@ body[data-device-layout="compact"] .budget-panel-popout .budget-bill-list-simple
   color: #b91c1c;
   background: #fff7f7;
   border-color: #ef4444;
+}
+
+.budget-bill-item:not(.budget-bill-item-simple) .bill-principal-paid {
+  color: #155e75;
+  background: #f0fbff;
+  border-color: #67b8d1;
 }
 
 .budget-bill-item:not(.budget-bill-item-simple) .bill-recommended-payment {
@@ -4621,6 +4640,7 @@ body[data-device-layout="compact"] .budget-panel-popout .budget-bill-list-simple
 }
 
 .budget-bill-total-cell.bill-col-interest-paid,
+.budget-bill-total-cell.bill-col-principal-paid,
 .budget-bill-total-cell.bill-col-recommended,
 .budget-bill-total-cell.bill-col-paid-amt {
   width: fit-content;
@@ -4637,6 +4657,12 @@ body[data-device-layout="compact"] .budget-panel-popout .budget-bill-list-simple
   color: #b91c1c;
   border-color: #ef4444;
   background: #fff7f7;
+}
+
+.budget-bill-total-cell.bill-col-principal-paid {
+  color: #155e75;
+  border-color: #67b8d1;
+  background: #f0fbff;
 }
 
 .budget-bill-total-cell.bill-col-recommended {
@@ -5035,6 +5061,7 @@ body[data-device-layout="compact"] .budget-panel-popout .budget-bill-list-simple
 #allBillBalanceHistoryDialog.is-fullscreen .all-bill-ranking-row { flex: 1; min-height: 30px; }
 #allBillBalanceHistoryDialog.is-fullscreen .all-bill-history-point-detail { flex: none; }
 .all-bill-history-launch { display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%; min-height: 34px; margin: 4px 0 0; padding: 5px 7px; border: 2px solid #a36700; border-radius: 7px; background: #f7c64a; color: #17324c; font-size: .76rem; font-weight: 900; line-height: 1.05; text-align: center; box-shadow: 0 2px 4px #75530055; cursor: pointer; }
+#budgetPanel .budget-bill-list-header:not(.is-simple) .all-bill-history-launch { position: relative; left: -120px; z-index: 2; width: 142px; }
 .all-bill-history-launch > span:first-child { font-size: 1.25rem; line-height: 1; }
 .all-bill-history-launch:hover, .all-bill-history-launch:focus-visible { background: #ffdc70; border-color: #704200; box-shadow: 0 0 0 3px #f7c64a77, 0 3px 7px #75530055; }
 .all-bill-history-explain { margin: 9px 0 12px; color: #36536b; line-height: 1.4; }
@@ -5816,6 +5843,7 @@ body[data-device-layout="tablet"] .budget-bill-list-admin .budget-bill-item:not(
 
 body[data-device-layout="phone"] .budget-bill-list-admin .budget-bill-item:not(.budget-bill-item-simple) .bill-col-apr,
 body[data-device-layout="phone"] .budget-bill-list-admin .budget-bill-item:not(.budget-bill-item-simple) .bill-col-interest-paid,
+body[data-device-layout="phone"] .budget-bill-list-admin .budget-bill-item:not(.budget-bill-item-simple) .bill-col-principal-paid,
 body[data-device-layout="phone"] .budget-bill-list-admin .budget-bill-item:not(.budget-bill-item-simple) .bill-col-diff,
 body[data-device-layout="phone"] .budget-bill-list-admin .budget-bill-item:not(.budget-bill-item-simple) .bill-col-payment-priority,
 body[data-device-layout="phone"] .budget-bill-list-admin .budget-bill-item:not(.budget-bill-item-simple) .bill-col-credit-line,
@@ -5825,6 +5853,7 @@ body[data-device-layout="phone"] .budget-bill-list-admin .budget-bill-item:not(.
 body[data-device-layout="phone"] .budget-bill-list-admin .budget-bill-item:not(.budget-bill-item-simple) .bill-col-credit-percent,
 body[data-device-layout="tablet"] .budget-bill-list-admin .budget-bill-item:not(.budget-bill-item-simple) .bill-col-apr,
 body[data-device-layout="tablet"] .budget-bill-list-admin .budget-bill-item:not(.budget-bill-item-simple) .bill-col-interest-paid,
+body[data-device-layout="tablet"] .budget-bill-list-admin .budget-bill-item:not(.budget-bill-item-simple) .bill-col-principal-paid,
 body[data-device-layout="tablet"] .budget-bill-list-admin .budget-bill-item:not(.budget-bill-item-simple) .bill-col-diff,
 body[data-device-layout="tablet"] .budget-bill-list-admin .budget-bill-item:not(.budget-bill-item-simple) .bill-col-payment-priority,
 body[data-device-layout="tablet"] .budget-bill-list-admin .budget-bill-item:not(.budget-bill-item-simple) .bill-col-credit-line,
@@ -6063,6 +6092,7 @@ body[data-device-layout="tablet"] .budget-panel.is-admin-tablet-grid .budget-bil
   border-radius: 0;
 }
 .budget-panel.is-admin-tablet-grid .bill-col-interest-paid,
+.budget-panel.is-admin-tablet-grid .bill-col-principal-paid,
 .budget-panel.is-admin-tablet-grid .bill-col-diff,
 .budget-panel.is-admin-tablet-grid .bill-col-payment-priority,
 .budget-panel.is-admin-tablet-grid .bill-col-credit-line,
@@ -6110,6 +6140,7 @@ body[data-device-layout="tablet"] .budget-panel.is-admin-tablet-grid .budget-bil
 }
 /* Keep secondary fields out of the reduced iPad sheet. */
 .budget-panel.is-admin-tablet-grid .budget-bill-item:not(.budget-bill-item-simple) .bill-col-interest-paid,
+.budget-panel.is-admin-tablet-grid .budget-bill-item:not(.budget-bill-item-simple) .bill-col-principal-paid,
 .budget-panel.is-admin-tablet-grid .budget-bill-item:not(.budget-bill-item-simple) .bill-col-diff,
 .budget-panel.is-admin-tablet-grid .budget-bill-item:not(.budget-bill-item-simple) .bill-col-payment-priority,
 .budget-panel.is-admin-tablet-grid .budget-bill-item:not(.budget-bill-item-simple) .bill-col-credit-line,
@@ -6162,7 +6193,7 @@ body[data-device-layout="tablet"] #budgetPanel .budget-bill-list-admin .budget-b
 #budgetPanel .budget-bill-list-header:not(.is-simple),
 #budgetPanel .budget-bill-item:not(.budget-bill-item-simple),
 #budgetPanel .budget-bill-total-row {
-  grid-template-columns: 24px minmax(148px, 1fr) minmax(88px, .55fr) 48px minmax(78px, .4fr) minmax(92px, .42fr) minmax(92px, .4fr) minmax(88px, .4fr) minmax(82px, .42fr) minmax(66px, .36fr) minmax(92px, .38fr) minmax(78px, .36fr) minmax(92px, .42fr) minmax(78px, .4fr) minmax(96px, .58fr) minmax(142px, .82fr) minmax(142px, .82fr) minmax(68px, .38fr) minmax(108px, .68fr) minmax(108px, .68fr) 56px 64px minmax(156px, .9fr) minmax(156px, .9fr) 78px minmax(180px, 1fr);
+  grid-template-columns: 24px minmax(136px, 1fr) minmax(82px, .55fr) 48px minmax(74px, .4fr) minmax(78px, .38fr) minmax(86px, .42fr) minmax(86px, .4fr) minmax(82px, .4fr) minmax(76px, .42fr) minmax(60px, .36fr) minmax(86px, .38fr) minmax(74px, .36fr) minmax(86px, .42fr) minmax(74px, .4fr) minmax(88px, .58fr) minmax(138px, .82fr) minmax(138px, .82fr) minmax(68px, .38fr) minmax(108px, .68fr) minmax(108px, .68fr) 56px 64px minmax(156px, .9fr) minmax(156px, .9fr) 78px minmax(180px, 1fr);
 }
 
 #budgetPanel .budget-bill-list-header:not(.is-simple) .bill-col-recommended,

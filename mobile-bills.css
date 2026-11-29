@@ -252,6 +252,7 @@
       "name name"
       "type apr"
       "interest previous"
+      "principal principal"
       "current proposed"
       "diff priority"
       "credit-line credit-percent"
@@ -281,6 +282,7 @@
   body:is([data-device-layout="phone"],[data-device-layout="tablet"]) #budgetPanel.is-mobile-admin-cards #billList .bill-col-type { grid-area: type; }
   body:is([data-device-layout="phone"],[data-device-layout="tablet"]) #budgetPanel.is-mobile-admin-cards #billList .bill-col-apr { grid-area: apr; }
   body:is([data-device-layout="phone"],[data-device-layout="tablet"]) #budgetPanel.is-mobile-admin-cards #billList .bill-col-interest-paid { grid-area: interest; }
+  body:is([data-device-layout="phone"],[data-device-layout="tablet"]) #budgetPanel.is-mobile-admin-cards #billList .bill-col-principal-paid { grid-area: principal; }
   body:is([data-device-layout="phone"],[data-device-layout="tablet"]) #budgetPanel.is-mobile-admin-cards #billList .bill-col-prev-bal { grid-area: previous; }
   body:is([data-device-layout="phone"],[data-device-layout="tablet"]) #budgetPanel.is-mobile-admin-cards #billList .bill-col-current-bal { grid-area: current; }
   body:is([data-device-layout="phone"],[data-device-layout="tablet"]) #budgetPanel.is-mobile-admin-cards #billList .bill-col-proposed { grid-area: proposed; }
@@ -309,14 +311,14 @@
   ) { display: block !important; }
 
   body:is([data-device-layout="phone"],[data-device-layout="tablet"]) #budgetPanel.is-mobile-admin-cards #billList .budget-bill-item:not(.mobile-bill-details-open) > :is(
-    .bill-col-type, .bill-col-apr, .bill-col-interest-paid, .bill-col-prev-bal,
+    .bill-col-type, .bill-col-apr, .bill-col-interest-paid, .bill-col-principal-paid, .bill-col-prev-bal,
     .bill-col-proposed, .bill-col-diff, .bill-col-payment-priority, .bill-col-credit-line, .bill-col-available-credit,
     .bill-col-payoff-date, .bill-col-payoff-date-due, .bill-col-tran, .bill-col-date-paid,
     .bill-col-credit-percent, .bill-col-notes, .bill-col-observation, .bill-col-special-note
   ) { display: none !important; }
 
   body:is([data-device-layout="phone"],[data-device-layout="tablet"]) #budgetPanel.is-mobile-admin-cards #billList .budget-bill-item.mobile-bill-details-open > :is(
-    .bill-col-type, .bill-col-apr, .bill-col-interest-paid, .bill-col-prev-bal,
+    .bill-col-type, .bill-col-apr, .bill-col-interest-paid, .bill-col-principal-paid, .bill-col-prev-bal,
     .bill-col-proposed, .bill-col-diff, .bill-col-payment-priority, .bill-col-credit-line, .bill-col-available-credit,
     .bill-col-payoff-date, .bill-col-payoff-date-due, .bill-col-tran, .bill-col-date-paid,
     .bill-col-credit-percent, .bill-col-notes, .bill-col-observation, .bill-col-special-note

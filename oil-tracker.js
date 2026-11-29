@@ -25,6 +25,8 @@ let oilMaintenanceStatus = { kind: "", text: "" };
 let oilMaintenanceSyncInFlight = false;
 const OIL_DAILY_WEATHER_SOURCE = "https://data.rcc-acis.org/StnData";
 let oilDailyWeather = { status: "idle", rows: new Map(), checkedAt: 0, start: "", error: "" };
+let oilEstimateView = "daily";
+let oilWeeklyArchiveInFlight = false;
 
 function oilHistoryVisibleRows() {
   const rows = oilPriceHistory.rows;
@@ -196,6 +198,13 @@ function normalizeHomeHeatingOil(value, fallback = {}) {
     capacity: OIL_TANK_CAPACITY,
     deliveries: (Array.isArray(source.deliveries) ? source.deliveries : fallback.deliveries || []).map(cleanDelivery).filter(item => item.date && item.gallons > 0),
     readings,
+    weeklyEstimates: (Array.isArray(source.weeklyEstimates) ? source.weeklyEstimates : []).filter(item => /^\d{4}-\d{2}-\d{2}$/.test(item.weekStart || "") && Number.isFinite(Number(item.endGallons))).map(item => ({
+      weekStart: item.weekStart, weekEnd: String(item.weekEnd || ""), readingId: String(item.readingId || ""),
+      startGallons: Number(item.startGallons) || 0, delivered: Number(item.delivered) || 0,
+      used: Number(item.used) || 0, endGallons: Number(item.endGallons),
+      endPercent: Number(item.endPercent) || 0, observedDays: Number(item.observedDays) || 0,
+      modeledDays: Number(item.modeledDays) || 0, savedAt: String(item.savedAt || "")
+    })),
     heatingSystem: source.heatingSystem && typeof source.heatingSystem === "object" ? source.heatingSystem : {},
     maintenance: (Array.isArray(source.maintenance) ? source.maintenance : []).map(item => ({
       id: String(item.id || crypto.randomUUID()),
@@ -228,6 +237,7 @@ async function oilRefreshReadingsFromFirebase() {
       if (!Array.isArray(readings)) throw new Error("Firebase did not return tank readings.");
       if (activeClientId !== clientId) return;
       oilData().readings = normalizeHomeHeatingOil({ seedVersion: 1, readings }).readings;
+      oilData().weeklyEstimates = normalizeHomeHeatingOil({ weeklyEstimates: snapshot.data()?.state?.homeHeatingOil?.weeklyEstimates || [] }).weeklyEstimates;
       if (getStorageKey()) tryWriteLocalState(getStorageKey());
       oilReadingSaveStatus = { kind: "success", text: `Tank readings updated from Firebase (${readings.length} records).` };
       if (document.querySelector("#homeHeatingOilDialog")?.open) renderHomeHeatingOil();
@@ -346,6 +356,7 @@ async function oilLoadDailyWeather(force = false) {
   }
   if (document.querySelector("#homeHeatingOilDialog")?.open) renderHomeHeatingOil();
   if (document.querySelector("#oilDailyUsageDialog")?.open) renderOilDailyUsageDialog();
+  if (oilDailyWeather.status === "ready") oilArchiveCompletedWeeks(oilWeeklyEstimates(oilProjection(oilData())));
 }
 
 function oilProjection(data, today = oilIsoToday()) {
@@ -518,6 +529,55 @@ function openOilProjectionChart() {
   if (!dialog.open) dialog.showModal();
 }
 
+function oilWeeklyEstimates(projection, today = oilIsoToday()) {
+  const weeks = new Map();
+  for (const row of projection.daily || []) {
+    const start = oilDate(row.date);
+    start.setDate(start.getDate() - (start.getDay() + 6) % 7);
+    const weekStart = getLocalIsoDate(start);
+    const weekEndDate = oilDate(weekStart);
+    weekEndDate.setDate(weekEndDate.getDate() + 6);
+    const weekEnd = getLocalIsoDate(weekEndDate);
+    if (!weeks.has(weekStart)) weeks.set(weekStart, { weekStart, weekEnd, readingId: projection.latest.id, startGallons: row.starting, delivered: 0, used: 0, endGallons: row.ending, endPercent: row.percent, observedDays: 0, modeledDays: 0 });
+    const week = weeks.get(weekStart);
+    week.delivered += row.delivery;
+    week.used += row.used;
+    week.endGallons = row.ending;
+    week.endPercent = row.percent;
+    week.observedDays += row.source === "observed weather" ? 1 : 0;
+    week.modeledDays++;
+  }
+  return [...weeks.values()].map(week => ({ ...week, complete: week.weekEnd < today }));
+}
+
+async function oilArchiveCompletedWeeks(weeks) {
+  const completed = weeks.filter(week => week.complete);
+  if (!completed.length || oilWeeklyArchiveInFlight || !supabaseEnabled || !supabaseClient || activeClientId !== "admin") return;
+  const existing = new Set((oilData().weeklyEstimates || []).map(item => `${item.weekStart}|${item.readingId}`));
+  if (completed.every(item => existing.has(`${item.weekStart}|${item.readingId}`))) return;
+  oilWeeklyArchiveInFlight = true;
+  try {
+    const docRef = supabaseClient.doc(supabaseClient.db, SUPABASE_TABLE, getSupabaseStateId());
+    let merged = [];
+    await supabaseClient.runTransaction(supabaseClient.db, async transaction => {
+      const snapshot = await transaction.get(docRef);
+      if (!snapshot.exists()) throw new Error("Admin Firebase record is missing.");
+      merged = Array.isArray(snapshot.data()?.state?.homeHeatingOil?.weeklyEstimates) ? [...snapshot.data().state.homeHeatingOil.weeklyEstimates] : [];
+      const saved = new Set(merged.map(item => `${item.weekStart}|${item.readingId}`));
+      for (const week of completed) if (!saved.has(`${week.weekStart}|${week.readingId}`)) {
+        const { complete, ...record } = week;
+        merged.push({ ...record, savedAt: new Date().toISOString() });
+      }
+      transaction.update(docRef, { "state.homeHeatingOil.weeklyEstimates": merged });
+    });
+    oilData().weeklyEstimates = normalizeHomeHeatingOil({ weeklyEstimates: merged }).weeklyEstimates;
+    if (getStorageKey()) tryWriteLocalState(getStorageKey());
+    if (document.querySelector("#oilDailyUsageDialog")?.open) renderOilDailyUsageDialog();
+  } catch (error) {
+    console.warn("Could not archive weekly oil estimates:", error);
+  } finally { oilWeeklyArchiveInFlight = false; }
+}
+
 function renderOilDailyUsageDialog() {
   const dialog = document.querySelector("#oilDailyUsageDialog");
   if (!dialog) return;
@@ -525,13 +585,23 @@ function renderOilDailyUsageDialog() {
   const daily = projection.daily || [];
   const used = daily.reduce((sum, row) => sum + row.used, 0);
   const weatherDays = daily.filter(row => row.source === "observed weather").length;
+  const weeks = oilWeeklyEstimates(projection);
+  const archived = data.weeklyEstimates || [];
+  const archivedKeys = new Set(archived.map(item => `${item.weekStart}|${item.readingId}`));
+  const weeklyRows = [...archived.map(item => ({ ...item, archived: true })), ...weeks.filter(item => !archivedKeys.has(`${item.weekStart}|${item.readingId}`))]
+    .sort((a, b) => b.weekStart.localeCompare(a.weekStart));
+  const weeklyTable = `<p class="oil-daily-explain">Completed weeks are saved to Admin Firebase and remain available after a new gauge reading. The current week is a live estimate and may change as weather observations arrive.</p>
+    <div class="oil-table-wrap oil-daily-table-wrap"><table class="oil-table oil-daily-table"><thead><tr><th>Week</th><th>Start</th><th>Delivered</th><th>Used</th><th>End</th><th>Tank</th><th>Weather days</th><th>Record</th></tr></thead><tbody>${weeklyRows.length ? weeklyRows.map(item => `<tr><td>${item.weekStart}–${item.weekEnd}</td><td>${oilNumber(item.startGallons, 1)} gal</td><td>${item.delivered ? `+${oilNumber(item.delivered, 1)} gal` : "—"}</td><td>${oilNumber(item.used, 1)} gal</td><td>${oilNumber(item.endGallons, 1)} gal</td><td>${Number(item.endPercent).toFixed(1)}%</td><td>${item.observedDays} of ${item.modeledDays}</td><td>${item.archived ? "Saved" : item.complete ? "Saving…" : "Live estimate"}</td></tr>`).join("") : `<tr><td colspan="8">No modeled weeks yet. Record a gauge reading to begin.</td></tr>`}</tbody></table></div>`;
   dialog.innerHTML = `<div class="oil-daily-head"><div><h2>Daily tank-level estimate</h2><p>Starting from the latest physical gauge reading, ${projection.latest?.date || "not recorded"}${projection.latest?.time ? ` at ${projection.latest.time}` : ""}.</p></div><button type="button" class="icon-button" id="oilDailyClose" aria-label="Close daily usage">×</button></div>
-    ${projection.status === "missing" || projection.status === "stale" || projection.status === "no-history" ? `<p class="oil-info">A recent gauge reading and delivery history are needed to simulate daily tank use.</p>` : `<div class="oil-daily-summary"><div><small>Estimated now</small><strong>${oilNumber(projection.current, 1)} gal · ${projection.percent.toFixed(1)}%</strong></div><div><small>Modeled use since reading</small><strong>${oilNumber(used, 1)} gal</strong></div><div><small>Observed-weather days</small><strong>${weatherDays} of ${daily.length}</strong></div></div>
+    <div class="oil-estimate-view-tabs" role="group" aria-label="Tank estimate view"><button type="button" id="oilShowDailyEstimate" class="${oilEstimateView === "daily" ? "active" : "ghost"}" aria-pressed="${oilEstimateView === "daily"}">Daily detail</button><button type="button" id="oilShowWeeklyEstimate" class="${oilEstimateView === "weekly" ? "active" : "ghost"}" aria-pressed="${oilEstimateView === "weekly"}">Weekly history (${archived.length} saved)</button></div>
+    ${projection.status === "missing" || projection.status === "stale" || projection.status === "no-history" ? `<p class="oil-info">A recent gauge reading and delivery history are needed to simulate daily tank use.</p>${oilEstimateView === "weekly" ? weeklyTable : ""}` : `<div class="oil-daily-summary"><div><small>Estimated now</small><strong>${oilNumber(projection.current, 1)} gal · ${projection.percent.toFixed(1)}%</strong></div><div><small>Modeled use since reading</small><strong>${oilNumber(used, 1)} gal</strong></div><div><small>Observed-weather days</small><strong>${weatherDays} of ${daily.length}</strong></div></div>
     <button type="button" id="oilOpenProjectionChart" class="oil-chart-open-button">View 31-day tank projection chart ↗</button>
     <p class="oil-daily-explain">Each completed day subtracts an estimate based on historical delivery intervals and that day's Westchester Airport heating degree days. A missing observation uses the seasonal average. This is a simulation, not a new gauge reading.</p>
-    <div class="oil-table-wrap oil-daily-table-wrap"><table class="oil-table oil-daily-table"><thead><tr><th>Day modeled</th><th>Temp</th><th>HDD</th><th>Start</th><th>Delivered</th><th>Used</th><th>End</th><th>Change</th><th>Tank</th><th>Basis</th></tr></thead><tbody>${daily.length ? [...daily].reverse().map(row => `<tr><td>${row.date}</td><td>${Number.isFinite(row.weather?.temp) ? `${oilNumber(row.weather.temp, 1)}°F` : "—"}</td><td>${Number.isFinite(row.weather?.hdd) ? oilNumber(row.weather.hdd, 1) : "—"}</td><td>${oilNumber(row.starting, 1)}</td><td>${row.delivery ? `+${oilNumber(row.delivery, 1)}` : "—"}</td><td>${row.used ? `−${oilNumber(row.used, 2)}` : "—"}</td><td>${oilNumber(row.ending, 1)}</td><td>${row.ending - row.starting >= 0 ? "+" : "−"}${oilNumber(Math.abs(row.ending - row.starting), 2)} gal</td><td>${row.percent.toFixed(1)}%</td><td>${row.source}${row.dayFraction > 0 && row.dayFraction < 1 ? " · partial day" : ""}</td></tr>`).join("") : `<tr><td colspan="10">No completed day since the latest gauge reading. The next day's estimate will appear here.</td></tr>`}</tbody></table></div>`}
+    ${oilEstimateView === "weekly" ? weeklyTable : `<div class="oil-table-wrap oil-daily-table-wrap"><table class="oil-table oil-daily-table"><thead><tr><th>Day modeled</th><th title="Daily average outdoor air temperature in °F, reported as avgt by ACIS for Westchester County Airport (KHPN). It represents the modeled day, not the current temperature or a thermostat reading. A dash means the daily observation is unavailable; the oil-use estimate then uses the seasonal average.">Temp ⓘ</th><th title="Heating degree days (HDD) measure how far the daily average temperature falls below 65°F: HDD = max(0, 65°F − daily average °F). A 45°F day has 20 HDD; a 70°F day has 0. The value comes from the Westchester Airport (KHPN) ACIS weather record. The oil estimate compares this day’s HDD with the historical average for that month; missing weather uses the seasonal average.">HDD ⓘ</th><th>Start</th><th>Delivered</th><th>Used</th><th>End</th><th>Change</th><th>Tank</th><th>Basis</th></tr></thead><tbody>${daily.length ? [...daily].reverse().map(row => `<tr><td>${row.date}</td><td>${Number.isFinite(row.weather?.temp) ? `${oilNumber(row.weather.temp, 1)}°F` : "—"}</td><td>${Number.isFinite(row.weather?.hdd) ? oilNumber(row.weather.hdd, 1) : "—"}</td><td>${oilNumber(row.starting, 1)}</td><td>${row.delivery ? `+${oilNumber(row.delivery, 1)}` : "—"}</td><td>${row.used ? `−${oilNumber(row.used, 2)}` : "—"}</td><td>${oilNumber(row.ending, 1)}</td><td>${row.ending - row.starting >= 0 ? "+" : "−"}${oilNumber(Math.abs(row.ending - row.starting), 2)} gal</td><td>${row.percent.toFixed(1)}%</td><td>${row.source}${row.dayFraction > 0 && row.dayFraction < 1 ? " · partial day" : ""}</td></tr>`).join("") : `<tr><td colspan="10">No completed day since the latest gauge reading. The next day's estimate will appear here.</td></tr>`}</tbody></table></div>`}`}
     <div class="oil-daily-actions"><a href="${OIL_DAILY_WEATHER_SOURCE}?sid=KHPN&date=${oilIsoToday()}&elems=avgt,hdd&output=json" target="_blank" rel="noopener">ACIS weather source</a><button type="button" id="oilDailyRefresh" class="ghost">Refresh weather</button></div>${oilDailyWeather.error ? `<p class="oil-price-error">Weather request failed: ${escapeHtml(oilDailyWeather.error)}. Seasonal estimates are shown where observations are unavailable.</p>` : ""}`;
   dialog.querySelector("#oilDailyClose")?.addEventListener("click", () => dialog.close());
+  dialog.querySelector("#oilShowDailyEstimate")?.addEventListener("click", () => { oilEstimateView = "daily"; renderOilDailyUsageDialog(); });
+  dialog.querySelector("#oilShowWeeklyEstimate")?.addEventListener("click", () => { oilEstimateView = "weekly"; renderOilDailyUsageDialog(); });
   dialog.querySelector("#oilOpenProjectionChart")?.addEventListener("click", openOilProjectionChart);
   dialog.querySelector("#oilDailyRefresh")?.addEventListener("click", () => oilLoadDailyWeather(true));
 }
@@ -539,31 +609,54 @@ function renderOilDailyUsageDialog() {
 function openOilGaugePhotoDialog() {
   let dialog = document.querySelector("#oilGaugePhotoDialog");
   if (!dialog) { dialog = document.createElement("dialog"); dialog.id = "oilGaugePhotoDialog"; document.body.append(dialog); }
-  dialog.innerHTML = `<div class="oil-daily-head"><div><h2>Read a tank gauge photo</h2><p>Choose a clear photo, then mark the dial so the app can calculate a level.</p></div><button type="button" class="icon-button" id="oilPhotoClose" aria-label="Close gauge photo">×</button></div>
-    <label class="oil-photo-choose">Gauge photo<input id="oilGaugePhotoFile" type="file" accept="image/*"></label>
-    <p class="oil-photo-help">Tap these four points on the photo in order: <b>center of the needle pivot</b>, <b>Empty (E)</b>, <b>Full (F)</b>, then <b>the needle tip</b>. The photo is used on this device to calculate the level; the image itself is not saved to Firebase.</p>
+  dialog.innerHTML = `<div class="oil-daily-head"><div><h2>Read a tank gauge photo</h2><p>Drop or choose a clear photo to read the gauge automatically.</p></div><button type="button" class="icon-button" id="oilPhotoClose" aria-label="Close gauge photo">×</button></div>
+    <label class="oil-photo-choose" id="oilPhotoDropZone">Drop a gauge photo here or choose a file<input id="oilGaugePhotoFile" type="file" accept="image/jpeg,image/png,image/webp"></label>
+    <p class="oil-photo-help">On this computer, the local reader sends the photo to OpenAI for a suggested level. Check the physical gauge before saving. If it cannot read the photo, tap these four points in order: <b>needle pivot</b>, <b>Empty (E)</b>, <b>Full (F)</b>, then <b>needle tip</b>. The photo is not saved to Firebase.</p>
     <div class="oil-photo-stage" id="oilPhotoStage" hidden><div class="oil-photo-image-wrap" id="oilPhotoImageWrap"><img id="oilPhotoImage" alt="Uploaded oil tank gauge"></div></div>
     <div class="oil-photo-controls"><strong id="oilPhotoStep" role="status">Choose a photo to begin.</strong><button type="button" class="ghost" id="oilPhotoReset" disabled>Start markings over</button></div>
-    <div class="oil-photo-result" id="oilPhotoResult" hidden><strong id="oilPhotoEstimate"></strong><p>Check the suggested level against the physical gauge before saving. The measured percentage will be entered in the reading form without rounding to an eighth.</p><button type="button" id="oilPhotoUseReading">Use this level in a new reading</button></div>`;
+    <div class="oil-photo-result" id="oilPhotoResult" hidden><strong id="oilPhotoEstimate"></strong><p>Check the suggested level against the physical gauge. Correct it here if needed; the photo reader can misjudge a pointer between marks.</p><label>Verified tank level (%) <input id="oilPhotoVerifiedPercent" type="number" min="0" max="100" step="0.1"></label><button type="button" id="oilPhotoUseReading">Use this level in a new reading</button></div>`;
   const steps = ["needle pivot", "Empty (E)", "Full (F)", "needle tip"];
-  const fileInput = dialog.querySelector("#oilGaugePhotoFile"), image = dialog.querySelector("#oilPhotoImage"), wrap = dialog.querySelector("#oilPhotoImageWrap"), stage = dialog.querySelector("#oilPhotoStage"), step = dialog.querySelector("#oilPhotoStep"), reset = dialog.querySelector("#oilPhotoReset"), result = dialog.querySelector("#oilPhotoResult"), estimate = dialog.querySelector("#oilPhotoEstimate");
-  let photoUrl = "", points = [], suggested = null;
+  const fileInput = dialog.querySelector("#oilGaugePhotoFile"), dropZone = dialog.querySelector("#oilPhotoDropZone"), image = dialog.querySelector("#oilPhotoImage"), wrap = dialog.querySelector("#oilPhotoImageWrap"), stage = dialog.querySelector("#oilPhotoStage"), step = dialog.querySelector("#oilPhotoStep"), reset = dialog.querySelector("#oilPhotoReset"), result = dialog.querySelector("#oilPhotoResult"), estimate = dialog.querySelector("#oilPhotoEstimate");
+  let photoUrl = "", points = [], suggested = null, explanation = "", requestId = 0;
   const resetPoints = () => { points = []; suggested = null; wrap.querySelectorAll(".oil-photo-marker").forEach(marker => marker.remove()); result.hidden = true; step.textContent = `Tap the ${steps[0]}.`; };
   const cleanup = () => { if (photoUrl) URL.revokeObjectURL(photoUrl); photoUrl = ""; };
   dialog.querySelector("#oilPhotoClose").onclick = () => dialog.close();
   dialog.addEventListener("close", cleanup, { once: true });
-  fileInput.onchange = () => {
-    cleanup(); const file = fileInput.files?.[0]; if (!file) return;
-    if (!file.type.startsWith("image/")) { step.textContent = "Choose an image file."; return; }
-    photoUrl = URL.createObjectURL(file); image.src = photoUrl; stage.hidden = false; reset.disabled = false; resetPoints();
+  const loadPhoto = async file => {
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 12 * 1024 * 1024) { step.textContent = "Choose a JPEG, PNG, or WebP photo under 12 MB."; return; }
+    const currentRequest = ++requestId;
+    cleanup(); photoUrl = URL.createObjectURL(file); image.src = photoUrl; stage.hidden = false; reset.disabled = false; resetPoints();
     image.onerror = () => { step.textContent = "This image could not be displayed. Try a JPEG or PNG photo."; stage.hidden = true; };
+    step.textContent = "Reading the gauge automatically…";
+    try {
+      const response = await fetch("http://127.0.0.1:8765/read-gauge", { method: "POST", headers: { "Content-Type": file.type }, body: file });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Automatic reading failed");
+      if (currentRequest !== requestId || !dialog.open) return;
+      suggested = Number(payload.percent);
+      if (!Number.isFinite(suggested) || suggested < 0 || suggested > 100) throw new Error("The reader did not return a valid level");
+      explanation = String(payload.explanation || "");
+      estimate.textContent = `Automatic estimate: ${suggested.toFixed(1)}% · ${oilNumber(oilData().capacity * suggested / 100)} gal. ${explanation}`;
+      dialog.querySelector("#oilPhotoVerifiedPercent").value = suggested.toFixed(1);
+      step.textContent = "Review the reading, then use it in a new record or mark the photo manually.";
+      result.hidden = false;
+    } catch (error) {
+      if (currentRequest !== requestId || !dialog.open) return;
+      step.textContent = `Automatic reading unavailable: ${error.message || error}. Mark the four points on the photo instead.`;
+    }
   };
-  reset.onclick = resetPoints;
+  fileInput.onchange = () => loadPhoto(fileInput.files?.[0]);
+  dropZone.ondragover = event => { event.preventDefault(); dropZone.classList.add("drag-over"); };
+  dropZone.ondragleave = () => dropZone.classList.remove("drag-over");
+  dropZone.ondrop = event => { event.preventDefault(); dropZone.classList.remove("drag-over"); loadPhoto(event.dataTransfer?.files?.[0]); };
+  reset.onclick = () => { requestId++; resetPoints(); };
   wrap.onclick = event => {
     if (!image.complete || !image.naturalWidth || points.length >= 4) return;
     const rect = image.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width, y = (event.clientY - rect.top) / rect.height;
     if (x < 0 || x > 1 || y < 0 || y > 1) return;
+    if (!points.length) requestId++;
     points.push({ x, y });
     const marker = document.createElement("span"); marker.className = "oil-photo-marker"; marker.textContent = String(points.length); marker.style.left = `${x * 100}%`; marker.style.top = `${y * 100}%`; marker.title = steps[points.length - 1]; wrap.append(marker);
     if (points.length < 4) { step.textContent = `Tap the ${steps[points.length]}.`; return; }
@@ -574,16 +667,19 @@ function openOilGaugePhotoDialog() {
     if (span < .35 || span > 5.5 || position > span + .25) { step.textContent = "The marks do not describe the gauge arc. Start over and mark E, F, and the needle tip carefully."; reset.disabled = false; return; }
     const percent = Math.max(0, Math.min(100, position / span * 100));
     suggested = Math.round(percent * 10) / 10;
+    explanation = "Manual four-point gauge estimate";
     estimate.textContent = `Photo estimate: ${suggested.toFixed(1)}% · ${oilNumber(oilData().capacity * suggested / 100)} gal. Check the physical gauge before saving.`;
+    dialog.querySelector("#oilPhotoVerifiedPercent").value = suggested.toFixed(1);
     step.textContent = "Review the estimate, or start the markings over."; result.hidden = false;
   };
   dialog.querySelector("#oilPhotoUseReading").onclick = () => {
-    if (suggested == null) return;
+    const verified = Number(dialog.querySelector("#oilPhotoVerifiedPercent").value);
+    if (suggested == null || !Number.isFinite(verified) || verified < 0 || verified > 100) return;
     dialog.close(); oilTab = "readings"; oilEditingReadingId = ""; oilReadingSaveStatus = { kind: "", text: "" }; renderHomeHeatingOil();
     const form = document.querySelector("#oilReadingForm"); if (!form) return;
-    form.elements.percent.value = String(suggested);
+    form.elements.percent.value = String(verified);
     const now = new Date(); form.elements.time.value = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-    form.elements.note.value = `Gauge photo estimate: ${suggested}%; verify against physical gauge`;
+    form.elements.note.value = `Gauge photo suggestion: ${suggested}%; entered level: ${verified}%; ${explanation}`;
     form.elements.percent.focus();
   };
   if (!dialog.open) dialog.showModal();
@@ -596,8 +692,10 @@ function openOilDailyUsageDialog() {
     dialog.id = "oilDailyUsageDialog";
     document.body.append(dialog);
   }
+  oilEstimateView = "daily";
   renderOilDailyUsageDialog();
   if (!dialog.open) dialog.showModal();
+  oilRefreshReadingsFromFirebase();
   oilLoadDailyWeather();
 }
 
