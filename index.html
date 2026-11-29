@@ -15,9 +15,9 @@
   <link rel="apple-touch-icon" sizes="180x180" href="icons/budget-notifications-180.png?v=2026-10-16">
   <link rel="manifest" href="app.webmanifest?v=2026-10-16">
     <script src="theme.js?v=2026-11-14-oil-dialog-theme-002"></script>
-    <link rel="stylesheet" href="styles.css?v=2026-11-29-chart-link-001">
-    <link rel="stylesheet" href="mobile-bills.css?v=2026-11-29-principal-paid-001">
-    <link rel="stylesheet" href="dark-mode.css?v=2026-11-29-chart-link-001">
+    <link rel="stylesheet" href="styles.css?v=2026-11-29-type-filter-001">
+    <link rel="stylesheet" href="mobile-bills.css?v=2026-11-29-type-filter-001">
+    <link rel="stylesheet" href="dark-mode.css?v=2026-11-29-type-filter-001">
 </head>
 <body>
   <section class="collaboration-panel" aria-label="Collaboration access">
@@ -407,6 +407,7 @@
             <button type="button" data-mobile-bill-filter="unpaid">Unpaid</button>
             <button type="button" data-mobile-bill-filter="paid">Paid</button>
           </div>
+          <label class="mobile-bill-type-filter" for="mobileBillTypeFilter" hidden>Type <select id="mobileBillTypeFilter" aria-label="Filter bills by type"></select></label>
           <div class="mobile-bill-picker">
             <button id="mobileBillPreviousBtn" type="button" class="ghost" aria-label="Previous bill">Previous</button>
             <label for="mobileBillSelect"><span>Choose bill</span><select id="mobileBillSelect" aria-label="Choose monthly bill"></select></label>
@@ -997,7 +998,7 @@
   <script src="oil-tracker.js?v=2026-11-28-oil-photo-drop-030"></script>
   <script src="heating-zones.js?v=2026-11-28-nest-videos-009"></script>
   <script src="notes-dialog.js?v=2026-11-11-inline-fields-002"></script>
-  <script src="app.js?v=2026-11-29-july-progress-001"></script>
+  <script src="app.js?v=2026-11-29-type-filter-001"></script>
   <script src="spending.js?v=2026-11-28-transactions-007"></script>
   <script src="bill-ai.js?v=2026-11-28-004"></script>
   <script src="bill-records.js?v=2026-11-28-003"></script>

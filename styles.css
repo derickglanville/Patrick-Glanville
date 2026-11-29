@@ -1246,6 +1246,8 @@ textarea {
   text-decoration: underline dotted transparent;
   transition: color .16s ease, text-decoration-color .16s ease;
 }
+#budgetPanel .budget-bill-list-header:not(.is-simple) .bill-col-type { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; }
+#budgetPanel .budget-bill-list-header:not(.is-simple) #adminBillTypeFilter { width: 100%; min-width: 0; height: 21px; padding: 0 1px; border: 1px solid #90abc7; border-radius: 4px; background: #fff; color: #163b60; font-size: .66rem; font-weight: 700; text-transform: none; letter-spacing: 0; }
 
 .budget-bill-list-header .bill-col.is-summable:hover,
 .budget-bill-list-header .bill-col.is-summable:focus-visible {

@@ -7496,12 +7496,13 @@ function usesAdminResponsiveGrid() {
   return isAdminClient() && ["phone", "tablet"].includes(document.body.dataset.deviceLayout);
 }
 
+let adminBillTypeFilter = "";
 const mobileBillView = { filter: "all", billId: null, context: "" };
 
 function getMobileNavigableBills() {
   const bills = getBillsForCurrentDisplay();
   return clientUsesBillGrouping()
-    ? bills.filter(bill => !bill.hidden).sort(compareBillsByDueDate)
+    ? bills.filter(bill => !bill.hidden && (!adminBillTypeFilter || bill.type === adminBillTypeFilter)).sort(compareBillsByDueDate)
     : bills;
 }
 
@@ -7578,6 +7579,12 @@ function updateMobileBillNavigator() {
     mobileBillView.context = context;
   }
   const bills = getMobileNavigableBills();
+  const typeSelect = navigator.querySelector("#mobileBillTypeFilter");
+  if (typeSelect) {
+    typeSelect.parentElement.hidden = !isAdminClient();
+    typeSelect.innerHTML = `<option value="">All types</option>${ADMIN_BILL_TYPE_OPTIONS.map(type => `<option value="${escapeAttribute(type)}">${escapeHtml(type)}</option>`).join("")}`;
+    typeSelect.value = adminBillTypeFilter;
+  }
   const filtered = bills.filter(mobileBillMatchesFilter);
   if (!filtered.some(bill => bill.id === mobileBillView.billId)) {
     mobileBillView.billId = filtered[0]?.id || null;
@@ -7626,6 +7633,11 @@ function updateMobileBillNavigator() {
     updateMobileBillNavigator();
     if (mobileBillView.filter === "all") openMobileBillGrid();
   }));
+  typeSelect?.addEventListener("change", () => {
+    adminBillTypeFilter = typeSelect.value;
+    mobileBillView.billId = null;
+    renderBills();
+  });
   select.addEventListener("change", () => {
     mobileBillView.billId = select.value;
     updateMobileBillNavigator();
@@ -7758,9 +7770,11 @@ function renderBills() {
     mid: visibleBills.filter(bill => getBillDueGroup(bill) === "mid"),
     late: visibleBills.filter(bill => getBillDueGroup(bill) === "late")
   };
+  if (!visibleBills.some(bill => bill.type === adminBillTypeFilter)) adminBillTypeFilter = "";
   const filteredBills = usesSimpleBills
     ? []
-    : (mobileAdminCards || state.billGroupView === "full" ? visibleBills : (billGroups[state.billGroupView] || []));
+    : (mobileAdminCards || state.billGroupView === "full" ? visibleBills : (billGroups[state.billGroupView] || []))
+      .filter(bill => !adminBillTypeFilter || bill.type === adminBillTypeFilter);
 
   const buildBillTotalsRow = billsForTotals => {
     const totals = billsForTotals.reduce((acc, bill) => {
@@ -8076,9 +8090,6 @@ function renderBills() {
   } else {
     const list = document.createElement("div");
     list.className = "budget-bill-list budget-bill-list-admin";
-    const filteredBills = mobileAdminCards || state.billGroupView === "full"
-      ? visibleBills
-      : billGroups[state.billGroupView] || [];
     list.appendChild(buildBillTotalsRow(filteredBills));
     if (!filteredBills.length) {
       const empty = document.createElement("p");
@@ -8114,9 +8125,20 @@ function renderBills() {
   const billListHeader = document.querySelector(".budget-bill-list-header");
   if (billListHeader) {
     billListHeader.classList.toggle("is-simple", usesSimpleBills);
+    billListHeader.setAttribute("aria-hidden", usesSimpleBills ? "true" : "false");
     billListHeader.innerHTML = usesSimpleBills
       ? "<span class=\"budget-bill-selector-header\"></span><span>Bill</span><span>Prev Bal</span><span>Current Bal</span><span>Amount</span><span>Due</span><span>Date Paid</span><span>Status</span><span>Notes</span><span>Actions</span>"
       : "<span class=\"budget-bill-selector-header bill-col-selector\"></span><span class=\"bill-col bill-col-name\">Bill</span><span class=\"bill-col bill-col-type\">Type</span><span class=\"bill-col bill-col-apr\">APR</span><span class=\"bill-col bill-col-interest-paid is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum interest paid column\">Interest Paid</span><span class=\"bill-col bill-col-principal-paid is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum principal paid column\">Principal Paid</span><span class=\"bill-col bill-col-prev-bal is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum previous balance column\">Prev Bal</span><span class=\"bill-col bill-col-current-bal is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum current balance column\">Current Bal</span><span class=\"bill-col bill-col-proposed is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum proposed reductions column\">Proposed</span><span class=\"bill-col bill-col-diff is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum difference column\">Diff</span><span class=\"bill-col bill-col-payment-priority\" title=\"Paid bills where interest consumes more than the principal portion\">Pay More</span><span class=\"bill-col bill-col-credit-line is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum credit line column\">Credit Line</span><span class=\"bill-col bill-col-available-credit is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum available credit column\">Available Credit</span><span class=\"bill-col bill-col-due-amt is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum due amount column\">Due Amt</span><span class=\"bill-col bill-col-paid-amt is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum paid amount column\">Paid Amt</span><span class=\"bill-col bill-col-recommended is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum recommended payment column\">Recommended</span><span class=\"bill-col bill-col-payoff-date\">Expected Paid Off Date</span><span class=\"bill-col bill-col-tran\">Tran #</span><span class=\"bill-col bill-col-due-date\">Due</span><span class=\"bill-col bill-col-date-paid\">Date Paid</span><span class=\"bill-col bill-col-credit-percent\">% Credit</span><span class=\"bill-col bill-col-status\">Status</span><span class=\"bill-col bill-col-notes\">Notes</span><span class=\"bill-col bill-col-observation\">Saved Balances <button type=\"button\" class=\"all-bill-history-launch\" aria-label=\"Open all bill charts for balance progress, interest impact, payments made, and payoff scenarios\" title=\"Open all bill charts: balance trends, interest impact, payments made, and payoff scenarios\"><span aria-hidden=\"true\">▥</span><span>All Bills<br>Charts</span></button></span><span class=\"bill-col bill-col-actions\">Actions</span><span class=\"bill-col bill-col-special-note\">Special Note</span>";
+    if (!usesSimpleBills) {
+      const typeHeader = billListHeader.querySelector(".bill-col-type");
+      typeHeader.innerHTML = `Type<select id="adminBillTypeFilter" aria-label="Filter bills by type" title="Show only bills of this type; totals follow the visible rows"><option value="">All types</option>${ADMIN_BILL_TYPE_OPTIONS.map(type => `<option value="${escapeAttribute(type)}">${escapeHtml(type)}</option>`).join("")}</select>`;
+      typeHeader.querySelector("select").value = adminBillTypeFilter;
+      typeHeader.querySelector("select").addEventListener("change", event => {
+        adminBillTypeFilter = event.target.value;
+        mobileBillView.billId = null;
+        renderBills();
+      });
+    }
     if (!usesSimpleBills) {
       billListHeader.querySelector(".bill-col-payoff-date")?.insertAdjacentHTML(
         "afterend",
@@ -8131,6 +8153,7 @@ function renderBills() {
     const hiddenHeader = document.querySelector("#hiddenBillListHeader");
     if (hiddenHeader) {
       hiddenHeader.innerHTML = billListHeader.innerHTML;
+      hiddenHeader.querySelector(".bill-col-type select")?.remove();
       hiddenHeader.querySelectorAll(".is-summable").forEach(cell => {
         cell.classList.remove("is-summable");
         ["tabindex", "role", "aria-label"].forEach(attribute => cell.removeAttribute(attribute));
