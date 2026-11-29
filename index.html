@@ -15,9 +15,9 @@
   <link rel="apple-touch-icon" sizes="180x180" href="icons/budget-notifications-180.png?v=2026-10-16">
   <link rel="manifest" href="app.webmanifest?v=2026-10-16">
     <script src="theme.js?v=2026-11-14-oil-dialog-theme-002"></script>
-    <link rel="stylesheet" href="styles.css?v=2026-11-29-chart-button-001">
+    <link rel="stylesheet" href="styles.css?v=2026-11-29-balance-compare-001">
     <link rel="stylesheet" href="mobile-bills.css?v=2026-11-29-principal-paid-001">
-    <link rel="stylesheet" href="dark-mode.css?v=2026-11-29-balance-explain-001">
+    <link rel="stylesheet" href="dark-mode.css?v=2026-11-29-balance-compare-001">
 </head>
 <body>
   <section class="collaboration-panel" aria-label="Collaboration access">
@@ -388,7 +388,7 @@
           <article><strong id="billCashFlow">$0.00</strong><span>Cash flow</span></article>
           <article><strong id="billCoverage">Covered</strong><span>MBF coverage</span></article>
           <article><strong id="billPastDue">0</strong><span>Past due</span></article>
-          <article id="billBalanceProgressCard" class="bill-balance-progress" hidden><strong id="billBalanceProgress">—</strong><span>Balance progress vs prior month</span><label class="bill-progress-filter" title="Exclude Green Sky from this progress calculation only"><input id="billProgressExcludeGreenSky" type="checkbox"> Exclude Green Sky</label><button id="billBalanceProgressExplain" type="button" aria-expanded="false" aria-controls="billBalanceProgressDetails">Explain difference</button></article>
+          <article id="billBalanceProgressCard" class="bill-balance-progress" hidden><strong id="billBalanceProgress">—</strong><span>Balance progress vs prior month</span><small id="billBalanceProgressSummary" class="bill-balance-progress-summary" hidden></small><label class="bill-progress-filter" title="Exclude Green Sky from this progress calculation only"><input id="billProgressExcludeGreenSky" type="checkbox"> Exclude Green Sky</label><button id="billBalanceProgressExplain" type="button" aria-expanded="false" aria-controls="billBalanceProgressDetails">Explain difference</button></article>
         </div>
         <section id="billBalanceProgressDetails" class="bill-balance-progress-details" hidden aria-label="Monthly balance change explanation"></section>
         <p id="budgetAlert" class="budget-alert" hidden></p>
@@ -998,7 +998,7 @@
   <script src="oil-tracker.js?v=2026-11-28-oil-photo-drop-030"></script>
   <script src="heating-zones.js?v=2026-11-28-nest-videos-009"></script>
   <script src="notes-dialog.js?v=2026-11-11-inline-fields-002"></script>
-  <script src="app.js?v=2026-11-29-balance-explain-001"></script>
+  <script src="app.js?v=2026-11-29-balance-compare-001"></script>
   <script src="spending.js?v=2026-11-28-transactions-007"></script>
   <script src="bill-ai.js?v=2026-11-28-004"></script>
   <script src="bill-records.js?v=2026-11-28-003"></script>

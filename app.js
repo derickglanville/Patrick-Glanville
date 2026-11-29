@@ -2108,6 +2108,7 @@ const billCoverage = document.querySelector("#billCoverage");
 const billPastDue = document.querySelector("#billPastDue");
 const billBalanceProgressCard = document.querySelector("#billBalanceProgressCard");
 const billBalanceProgress = document.querySelector("#billBalanceProgress");
+const billBalanceProgressSummary = document.querySelector("#billBalanceProgressSummary");
 const billBalanceProgressExplain = document.querySelector("#billBalanceProgressExplain");
 const billBalanceProgressDetails = document.querySelector("#billBalanceProgressDetails");
 billBalanceProgressExplain?.addEventListener("click", () => {
@@ -9865,7 +9866,7 @@ function refreshAdminBills() {
   render();
 }
 
-function calculateBillBalanceProgress(month, excludeGreenSky = false) {
+function calculateBillBalanceProgress(month, excludeGreenSky = false, currentBills = state.bills || []) {
   const priorMonth = shiftMonthString(month, -1);
   const priorBills = state.monthlyBudgets?.[priorMonth]?.bills;
   if (!Array.isArray(priorBills)) return { priorMonth, available: false };
@@ -9881,13 +9882,13 @@ function calculateBillBalanceProgress(month, excludeGreenSky = false) {
     return balances;
   };
   const previous = balancesByBill(priorBills);
-  const current = balancesByBill(state.bills || []);
+  const current = balancesByBill(currentBills);
   const matched = [...previous.keys()].filter(key => current.has(key));
   if (!matched.length) return { priorMonth, available: false };
   const previousTotal = matched.reduce((sum, key) => sum + previous.get(key), 0);
   const currentTotal = matched.reduce((sum, key) => sum + current.get(key), 0);
   const principalByBill = new Map();
-  for (const bill of state.bills || []) {
+  for (const bill of currentBills) {
     const key = String(bill.templateKey || bill.name || "").trim().toLowerCase();
     if (!matched.includes(key)) continue;
     const estimatedInterest = calculateMonthlyInterestPortion(getEffectiveBillInterestBalance(bill), bill.apr);
@@ -9895,7 +9896,7 @@ function calculateBillBalanceProgress(month, excludeGreenSky = false) {
   }
   const comparablePrincipal = matched.reduce((sum, key) => sum + (principalByBill.get(key) || 0), 0);
   const details = matched.map(key => ({
-    name: (state.bills || []).find(bill => String(bill.templateKey || bill.name || "").trim().toLowerCase() === key)?.name || key,
+    name: currentBills.find(bill => String(bill.templateKey || bill.name || "").trim().toLowerCase() === key)?.name || key,
     previous: previous.get(key),
     current: current.get(key),
     principal: principalByBill.get(key) || 0,
@@ -9911,7 +9912,7 @@ function calculateBillBalanceProgress(month, excludeGreenSky = false) {
     unmatched: previous.size + current.size - matched.length * 2 };
 }
 
-function renderBillBalanceProgressDetails(progress, priorLabel, displayBills, excludeGreenSky) {
+function renderBillBalanceProgressDetails(progress, priorProgress, priorLabel, displayBills, excludeGreenSky) {
   if (!billBalanceProgressDetails) return;
   if (!progress.available) {
     billBalanceProgressDetails.innerHTML = `<h3>Monthly balance change</h3><p>No matching saved bill balances are available for ${escapeHtml(priorLabel)} and the selected month.</p>`;
@@ -9921,8 +9922,12 @@ function renderBillBalanceProgressDetails(progress, priorLabel, displayBills, ex
   const tablePrincipal = tableBills.reduce((sum, bill) => sum + normalizeMoney(bill.paidAmount) - calculateMonthlyInterestPortion(getEffectiveBillInterestBalance(bill), bill.apr), 0);
   const scopeDifference = tablePrincipal - progress.comparablePrincipal;
   const notableRows = [...progress.details].sort((a, b) => Math.abs(b.otherMovement) - Math.abs(a.otherMovement)).slice(0, 8);
+  const monthlyComparison = priorProgress.available && progress.change >= 0 && priorProgress.change >= 0
+    ? `<p><strong>Simple monthly comparison:</strong> This month's balances fell ${escapeHtml(formatCurrency(progress.change))}, compared with ${escapeHtml(formatCurrency(priorProgress.change))} in ${escapeHtml(priorLabel)}. That is ${escapeHtml(formatCurrency(Math.abs(progress.change - priorProgress.change)))} ${progress.change < priorProgress.change ? "less" : "more"} reduction. New charges may be one reason, but the saved balances alone do not prove it.${progress.count !== priorProgress.count ? " The compared bill sets also differ between the two periods." : ""}</p>`
+    : "";
   billBalanceProgressDetails.innerHTML = `
     <h3>Why principal paid and balance change differ</h3>
+    ${monthlyComparison}
     <p><strong>Principal Paid in the current table:</strong> ${escapeHtml(formatSignedCurrency(tablePrincipal))}. This is Paid Amt minus estimated Interest Paid for visible rows in the selected bill group.</p>
     <p><strong>Principal estimate for comparable bills:</strong> ${escapeHtml(formatSignedCurrency(progress.comparablePrincipal))}. Difference from the current table: ${escapeHtml(formatSignedCurrency(scopeDifference))}. The balance comparison includes hidden bills present in both months, but excludes Third Federal, Yorktown Taxes, ${excludeGreenSky ? "Green Sky, " : ""}and bills absent from either month.</p>
     <p><strong>Reconciliation:</strong> ${escapeHtml(formatSignedCurrency(progress.comparablePrincipal))} comparable principal − ${escapeHtml(formatSignedCurrency(progress.otherMovement))} net other movement = <strong>${escapeHtml(formatSignedCurrency(progress.change))} ${progress.change < 0 ? "balance increase" : "balance reduction"}</strong> since ${escapeHtml(priorLabel)}. Positive other movement offsets principal payments. Negative other movement adds to the reduction.</p>
@@ -10020,14 +10025,26 @@ function updateBillTotals() {
       const excludeGreenSky = Boolean(billProgressExcludeGreenSky?.checked);
       const progress = calculateBillBalanceProgress(state.billMonth || defaultBillMonth(), excludeGreenSky);
       const priorLabel = formatBudgetMonthLabel(progress.priorMonth);
+      const priorProgress = calculateBillBalanceProgress(progress.priorMonth, excludeGreenSky, state.monthlyBudgets?.[progress.priorMonth]?.bills || []);
       billBalanceProgress.textContent = !progress.available ? "—"
         : progress.change > 0 ? `↓ ${formatCurrency(progress.change)}`
         : progress.change < 0 ? `↑ ${formatCurrency(-progress.change)}` : "$0.00";
       billBalanceProgressCard.querySelector("span").textContent = `Balances vs ${priorLabel}`;
+      if (billBalanceProgressSummary) {
+        const difference = priorProgress.change - progress.change;
+        billBalanceProgressSummary.hidden = !progress.available || !priorProgress.available || progress.change < 0 || priorProgress.change < 0;
+        if (!billBalanceProgressSummary.hidden) {
+          billBalanceProgressSummary.textContent = difference > 0
+            ? `${formatCurrency(difference)} less reduction than ${priorLabel}; new charges may have offset payments.`
+            : difference < 0
+              ? `${formatCurrency(-difference)} more reduction than ${priorLabel}.`
+              : `Same balance reduction as ${priorLabel}.`;
+        }
+      }
       billBalanceProgressCard.title = !progress.available
         ? `No comparable saved bill balances are available for ${priorLabel}. Third Federal and Yorktown Taxes are excluded${excludeGreenSky ? "; Green Sky is also excluded" : ""}. Save both months to see progress.`
         : `${progress.count} bills present in both months, including hidden bills. Third Federal and Yorktown Taxes are excluded because they have a long payoff horizon. Green Sky is ${excludeGreenSky ? "excluded by your checkbox" : "included"}. ${priorLabel} balances ${formatCurrency(progress.previousTotal)} − selected-month balances ${formatCurrency(progress.currentTotal)} = ${formatSignedCurrency(progress.change)}. A down arrow means balances fell; an up arrow means they rose. ${progress.unmatched} other bills present in only one month are excluded to avoid false progress. Preview and simulation values are excluded.`;
-      renderBillBalanceProgressDetails(progress, priorLabel, displayBills, excludeGreenSky);
+      renderBillBalanceProgressDetails(progress, priorProgress, priorLabel, displayBills, excludeGreenSky);
     }
   }
   if (adminProposedPreviewStatus) {

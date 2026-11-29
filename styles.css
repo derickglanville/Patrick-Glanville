@@ -871,6 +871,8 @@ textarea {
   font-weight: 800;
 }
 #budgetPanel .budget-metrics article.bill-balance-progress span { color: #361b54; font-weight: 700; }
+#budgetPanel .budget-metrics .bill-balance-progress-summary { display: block; margin-top: 3px; color: #32194d; font-size: .68rem; font-weight: 700; line-height: 1.2; }
+#budgetPanel .budget-metrics .bill-balance-progress-summary[hidden] { display: none; }
 #budgetPanel .budget-metrics .bill-progress-filter { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: .72rem; line-height: 1.1; cursor: pointer; white-space: nowrap; }
 #budgetPanel .budget-metrics .bill-progress-filter input { width: 14px; height: 14px; margin: 0; accent-color: #66319c; }
 #budgetPanel .bill-balance-progress #billBalanceProgressExplain { width: fit-content; min-height: 20px; margin-top: 3px; padding: 1px 5px; border: 1px solid #6d3a9b; border-radius: 4px; background: #f3e8ff; color: #361b54; font-size: .69rem; font-weight: 800; cursor: pointer; }
