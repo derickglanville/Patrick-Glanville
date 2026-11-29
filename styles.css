@@ -5057,6 +5057,12 @@ body[data-device-layout="compact"] .budget-panel-popout .budget-bill-list-simple
 .all-bill-history-launch > span:first-child { font-size: 1.25rem; line-height: 1; }
 .all-bill-history-launch:hover, .all-bill-history-launch:focus-visible { background: #ffdc70; border-color: #704200; box-shadow: 0 0 0 3px #f7c64a77, 0 3px 7px #75530055; }
 .all-bill-history-explain { margin: 9px 0 12px; color: #36536b; line-height: 1.4; }
+.all-bill-july-banner { display: grid; gap: 5px; margin: 0 0 10px; padding: 10px 12px; border: 1px solid #8660bc; border-left: 5px solid #7546af; border-radius: 8px; background: #eee3fa; color: #321850; }
+.all-bill-july-banner > strong { font-size: 1rem; }
+.all-bill-july-changes { display: flex; flex-wrap: wrap; gap: 5px; }
+.all-bill-july-changes span { padding: 3px 6px; border: 1px solid #a98cca; border-radius: 5px; background: #fff; font-size: .78rem; font-weight: 700; }
+.all-bill-july-changes .down { color: #14623b; }
+.all-bill-july-changes .up { color: #a74426; }
 .all-bill-monthly-change { margin: 0 0 10px; padding: 10px 12px; border: 1px solid #9bbdd5; border-radius: 9px; background: #edf6fc; color: #173c56; }
 .all-bill-monthly-change h3, .all-bill-monthly-change h4 { margin: 0 0 5px; }
 .all-bill-monthly-change p { margin: 0 0 7px; }

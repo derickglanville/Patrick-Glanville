@@ -9140,6 +9140,43 @@ function buildAllBillMonthlyChangeExplanation() {
   </section>`;
 }
 
+function buildAllBillJulyProgressBanner() {
+  const currentMonth = state.billMonth || defaultBillMonth();
+  const year = Number(currentMonth.slice(0, 4));
+  const julyMonth = `${currentMonth.slice(5) < "07" ? year - 1 : year}-07`;
+  const months = [];
+  for (let month = julyMonth; month <= currentMonth; month = shiftMonthString(month, 1)) months.push(month);
+  const excludeGreenSky = Boolean(billProgressExcludeGreenSky?.checked);
+  const balancesFor = bills => {
+    const result = new Map();
+    for (const bill of bills) {
+      const identity = `${bill.name || ""} ${bill.templateKey || ""}`;
+      if (/third[\s-]*federal|yorktown[\s-]*tax/i.test(identity) ||
+          (excludeGreenSky && /green[\s-]*sky/i.test(identity))) continue;
+      const key = String(bill.templateKey || bill.name || "").trim().toLowerCase();
+      if (key) result.set(key, (result.get(key) || 0) + normalizeMoney(bill.currentBalance));
+    }
+    return result;
+  };
+  const snapshots = months.map(month => ({ month, balances: balancesFor(month === currentMonth ? state.bills || [] : state.monthlyBudgets?.[month]?.bills || []), saved: month === currentMonth || Array.isArray(state.monthlyBudgets?.[month]?.bills) }));
+  const available = snapshots.filter(item => item.saved);
+  const july = snapshots[0];
+  if (!july.saved || !july.balances.size || available.length < 2) return `<div class="all-bill-july-banner"><strong>July to ${escapeHtml(formatBudgetMonthLabel(currentMonth))}</strong><span>Save July and the current month to see the longer balance trend.</span></div>`;
+  const common = [...july.balances.keys()].filter(key => available.every(item => item.balances.has(key)));
+  if (!common.length) return `<div class="all-bill-july-banner"><strong>July to ${escapeHtml(formatBudgetMonthLabel(currentMonth))}</strong><span>No bills are shared across the saved months.</span></div>`;
+  const total = item => common.reduce((sum, key) => sum + item.balances.get(key), 0);
+  const start = total(july), end = total(snapshots.at(-1));
+  const net = start - end;
+  const changes = available.slice(1).map((item, index) => ({ month: item.month, change: total(available[index]) - total(item) }));
+  const missing = snapshots.filter(item => !item.saved).map(item => formatBudgetMonthLabel(item.month));
+  return `<div class="all-bill-july-banner" aria-label="July to current balance change">
+    <strong>July to ${escapeHtml(formatBudgetMonthLabel(currentMonth))}: ${net >= 0 ? "↓" : "↑"} ${escapeHtml(formatCurrency(Math.abs(net)))} ${net >= 0 ? "lower" : "higher"}</strong>
+    <span>${escapeHtml(formatCurrency(start))} in July → ${escapeHtml(formatCurrency(end))} now · ${common.length} bills tracked across available months</span>
+    <div class="all-bill-july-changes">${changes.map(item => `<span class="${item.change >= 0 ? "down" : "up"}">${escapeHtml(formatBudgetMonthLabel(item.month))}: ${item.change >= 0 ? "↓" : "↑"} ${escapeHtml(formatCurrency(Math.abs(item.change)))}</span>`).join("")}</div>
+    <small>${missing.length ? `Missing saved months: ${escapeHtml(missing.join(", "))}. Adjacent changes span available snapshots. ` : ""}Same bills are compared throughout; Third Federal and Yorktown Taxes are excluded${excludeGreenSky ? ", as is Green Sky" : ""}.</small>
+  </div>`;
+}
+
 function renderAllBillBalanceHistoryDialog() {
   if (!allBillBalanceHistoryBody) return;
   if (allBillHistoryChartType === "scenario") { renderAllBillScenario(); return; }
@@ -9158,7 +9195,7 @@ function renderAllBillBalanceHistoryDialog() {
   const estimatedInterestTotal = interestSeries.reduce((sum, item) => sum + item.history.reduce((billSum, point) => billSum + (point.estimatedInterest || 0), 0), 0);
   const interestView = allBillHistoryChartType === "interest";
   allBillBalanceHistoryBody.innerHTML = `<p class="all-bill-history-explain">${interestView ? "Estimated monthly interest = saved previous balance × saved APR ÷ 12. This shows the effect of APR and balance changes over time; it is not a bank-reported interest charge. Totals sum only the saved months shown, so gaps in history are excluded." : `Each bill starts at <strong>$100</strong> in its first saved month with a nonzero balance. A value of $80 means its balance fell 20%; $120 means it rose 20%. These values compare progress, not dollars owed. ${allBillHistoryChartType === "lines" ? "Adaptive scale spreads small differences near $100; its vertical tick spacing is intentionally nonuniform." : allBillHistoryChartType === "panels" ? "Each panel has its own vertical scale so its trend is easy to see; compare the labels for magnitude." : "Ranked bars show the latest percentage change from each bill’s starting balance."}`}</p>
-    ${allBillHistoryExplainMonthly && allBillHistoryChartType === "panels" ? buildAllBillMonthlyChangeExplanation() : ""}
+    ${allBillHistoryExplainMonthly && allBillHistoryChartType === "panels" ? buildAllBillJulyProgressBanner() + buildAllBillMonthlyChangeExplanation() : ""}
     ${interestView ? `<p class="interest-impact-caveat">Actual card interest can differ because issuers may use daily balances, multiple APRs, and grace periods. <a href="https://www.consumerfinance.gov/ask-cfpb/how-does-my-credit-card-company-calculate-the-amount-of-interest-i-owe-en-51/" target="_blank" rel="noopener noreferrer">How card interest is calculated</a></p>` : ""}
     <div class="all-bill-history-stats">${interestView ? `<span><strong>${interestSeries.length}</strong> bills with APR</span><span class="up"><strong>${escapeHtml(formatCurrency(latestInterestTotal))}</strong> latest monthly estimate</span><span><strong>${escapeHtml(formatCurrency(estimatedInterestTotal))}</strong> across saved months</span>` : `<span><strong>${selected.length}</strong> shown</span><span class="down"><strong>↘ ${falling}</strong> falling</span><span class="up"><strong>↗ ${rising}</strong> rising</span>`}<span><strong>${months.length}</strong> months</span></div>
     <div class="all-bill-history-chart-tabs" role="group" aria-label="Chart type"><button type="button" data-all-history-chart="lines" aria-pressed="${allBillHistoryChartType === "lines"}">Trend lines</button><button type="button" data-all-history-chart="panels" aria-pressed="${allBillHistoryChartType === "panels"}">Individual charts</button><button type="button" data-all-history-chart="ranking" aria-pressed="${allBillHistoryChartType === "ranking"}">Ranked change</button><button type="button" data-all-history-chart="interest" aria-pressed="${interestView}">Interest impact</button><button type="button" data-all-history-chart="payment" aria-pressed="false">Payment Made</button><button type="button" data-all-history-chart="scenario" aria-pressed="false">Scenario</button></div>
