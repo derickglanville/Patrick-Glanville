@@ -871,20 +871,10 @@ textarea {
   font-weight: 800;
 }
 #budgetPanel .budget-metrics article.bill-balance-progress span { color: #361b54; font-weight: 700; }
-#budgetPanel .budget-metrics .bill-balance-progress-summary { display: block; margin-top: 3px; color: #32194d; font-size: .68rem; font-weight: 700; line-height: 1.2; }
-#budgetPanel .budget-metrics .bill-balance-progress-summary[hidden] { display: none; }
-#budgetPanel .budget-metrics .bill-progress-filter { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: .72rem; line-height: 1.1; cursor: pointer; white-space: nowrap; }
+#budgetPanel .budget-metrics .bill-progress-actions { display: flex; align-items: center; gap: 5px; margin-top: 4px; white-space: nowrap; }
+#budgetPanel .budget-metrics .bill-progress-filter { display: flex; align-items: center; gap: 4px; font-size: .66rem; line-height: 1.1; cursor: pointer; white-space: nowrap; }
 #budgetPanel .budget-metrics .bill-progress-filter input { width: 14px; height: 14px; margin: 0; accent-color: #66319c; }
-#budgetPanel .bill-balance-progress #billBalanceProgressExplain { width: fit-content; min-height: 20px; margin-top: 3px; padding: 1px 5px; border: 1px solid #6d3a9b; border-radius: 4px; background: #f3e8ff; color: #361b54; font-size: .69rem; font-weight: 800; cursor: pointer; }
-#budgetPanel .bill-balance-progress-details { margin: 7px 0 9px; padding: 10px 12px; border: 1px solid #a37ac7; border-radius: 8px; background: #f6efff; color: #32194d; font-size: .8rem; }
-#budgetPanel .bill-balance-progress-details[hidden] { display: none; }
-#budgetPanel .bill-balance-progress-details h3 { margin: 0 0 6px; font-size: .92rem; }
-#budgetPanel .bill-balance-progress-details p { margin: 5px 0; line-height: 1.4; }
-#budgetPanel .bill-balance-progress-details small { display: block; margin-top: 7px; }
-#budgetPanel .bill-balance-progress-table-wrap { max-height: 260px; overflow: auto; margin-top: 8px; }
-#budgetPanel .bill-balance-progress-table-wrap table { width: 100%; border-collapse: collapse; font-size: .76rem; }
-#budgetPanel .bill-balance-progress-table-wrap th, #budgetPanel .bill-balance-progress-table-wrap td { padding: 4px 6px; border: 1px solid #d2b9e8; text-align: right; }
-#budgetPanel .bill-balance-progress-table-wrap th:first-child { text-align: left; }
+#budgetPanel .bill-balance-progress #billBalanceProgressExplain { width: fit-content; min-height: 0; margin: 0; padding: 0; border: 0; background: none; color: #361b54; font-size: .66rem; font-weight: 800; text-decoration: underline; cursor: pointer; }
 
 .budget-metrics article.is-negative {
   border-color: #c94b4b;
@@ -5067,6 +5057,15 @@ body[data-device-layout="compact"] .budget-panel-popout .budget-bill-list-simple
 .all-bill-history-launch > span:first-child { font-size: 1.25rem; line-height: 1; }
 .all-bill-history-launch:hover, .all-bill-history-launch:focus-visible { background: #ffdc70; border-color: #704200; box-shadow: 0 0 0 3px #f7c64a77, 0 3px 7px #75530055; }
 .all-bill-history-explain { margin: 9px 0 12px; color: #36536b; line-height: 1.4; }
+.all-bill-monthly-change { margin: 0 0 10px; padding: 10px 12px; border: 1px solid #9bbdd5; border-radius: 9px; background: #edf6fc; color: #173c56; }
+.all-bill-monthly-change h3, .all-bill-monthly-change h4 { margin: 0 0 5px; }
+.all-bill-monthly-change p { margin: 0 0 7px; }
+.all-bill-monthly-change-lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.all-bill-monthly-change-lists ul { max-height: 145px; margin: 0 0 6px; padding: 0; overflow: auto; list-style: none; }
+.all-bill-monthly-change-lists li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px solid #c7dce9; }
+.all-bill-monthly-change-lists li button { padding: 0; border: 0; background: none; color: #105f98; font: inherit; font-weight: 700; text-align: left; text-decoration: underline; cursor: pointer; }
+.all-bill-monthly-change small { display: block; line-height: 1.35; }
+@media (max-width: 600px) { .all-bill-monthly-change-lists { grid-template-columns: 1fr; } }
 .all-bill-history-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .all-bill-history-stats span { padding: 8px 12px; border: 1px solid #b8d0e3; border-radius: 8px; background: #edf6fd; color: #24516e; }
 .all-bill-history-stats strong { font-size: 1.1rem; }

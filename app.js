@@ -1766,6 +1766,7 @@ let activeBillBalanceHistoryKey = "";
 let selectedAllBillHistoryKeys = null;
 let allBillHistoryScale = "adaptive";
 let allBillHistoryChartType = "panels";
+let allBillHistoryExplainMonthly = false;
 let allBillScenarioMonths = 12;
 let allBillScenarioCashRedirect = 0;
 const allBillScenarioFocus = new Map();
@@ -2108,14 +2109,8 @@ const billCoverage = document.querySelector("#billCoverage");
 const billPastDue = document.querySelector("#billPastDue");
 const billBalanceProgressCard = document.querySelector("#billBalanceProgressCard");
 const billBalanceProgress = document.querySelector("#billBalanceProgress");
-const billBalanceProgressSummary = document.querySelector("#billBalanceProgressSummary");
 const billBalanceProgressExplain = document.querySelector("#billBalanceProgressExplain");
-const billBalanceProgressDetails = document.querySelector("#billBalanceProgressDetails");
-billBalanceProgressExplain?.addEventListener("click", () => {
-  if (!billBalanceProgressDetails) return;
-  billBalanceProgressDetails.hidden = !billBalanceProgressDetails.hidden;
-  billBalanceProgressExplain.setAttribute("aria-expanded", String(!billBalanceProgressDetails.hidden));
-});
+billBalanceProgressExplain?.addEventListener("click", () => openAllBillBalanceHistory({ explainMonthly: true }));
 const billProgressExcludeGreenSky = document.querySelector("#billProgressExcludeGreenSky");
 const billProgressFilterKey = "admin-balance-progress-exclude-green-sky";
 try { if (billProgressExcludeGreenSky) billProgressExcludeGreenSky.checked = localStorage.getItem(billProgressFilterKey) === "true"; } catch { /* This display preference is optional. */ }
@@ -9124,6 +9119,27 @@ function attachAllBillAmountBreakdowns(mode, selected, latestMonth = "") {
   });
 }
 
+function buildAllBillMonthlyChangeExplanation() {
+  const month = state.billMonth || defaultBillMonth();
+  const excludeGreenSky = Boolean(billProgressExcludeGreenSky?.checked);
+  const progress = calculateBillBalanceProgress(month, excludeGreenSky);
+  if (!progress.available) return `<section class="all-bill-monthly-change"><h3>Monthly balance changes</h3><p>Save both months' balances to compare individual bills.</p></section>`;
+  const priorProgress = calculateBillBalanceProgress(progress.priorMonth, excludeGreenSky, state.monthlyBudgets?.[progress.priorMonth]?.bills || []);
+  const rising = progress.details.filter(item => item.current > item.previous).sort((a, b) => (b.current - b.previous) - (a.current - a.previous));
+  const falling = progress.details.filter(item => item.current < item.previous).sort((a, b) => (b.previous - b.current) - (a.previous - a.current));
+  const increased = rising.reduce((sum, item) => sum + item.current - item.previous, 0);
+  const decreased = falling.reduce((sum, item) => sum + item.previous - item.current, 0);
+  const billList = (items, direction) => items.length
+    ? `<ul>${items.map(item => `<li><button type="button" data-monthly-change-key="${escapeAttribute(item.chartKey)}">${escapeHtml(item.name)}</button><strong>${direction === "up" ? "+" : "−"}${escapeHtml(formatCurrency(Math.abs(item.current - item.previous)))}</strong></li>`).join("")}</ul>`
+    : `<p>No comparable bill balances ${direction === "up" ? "rose" : "fell"}.</p>`;
+  return `<section class="all-bill-monthly-change" aria-label="Month-to-month balance explanation">
+    <h3>What changed in ${escapeHtml(formatBudgetMonthLabel(month))}?</h3>
+    <p>Balances fell ${escapeHtml(formatCurrency(decreased))} across ${falling.length} bills and rose ${escapeHtml(formatCurrency(increased))} across ${rising.length} bills. Net balance ${progress.change >= 0 ? "reduction" : "increase"}: <strong>${escapeHtml(formatCurrency(Math.abs(progress.change)))}</strong>.${priorProgress.available ? ` In ${escapeHtml(formatBudgetMonthLabel(progress.priorMonth))}, the net ${priorProgress.change >= 0 ? "reduction" : "increase"} was ${escapeHtml(formatCurrency(Math.abs(priorProgress.change)))}.` : ""}</p>
+    <div class="all-bill-monthly-change-lists"><div><h4>Balances that rose</h4>${billList(rising, "up")}</div><div><h4>Balances that fell</h4>${billList(falling, "down")}</div></div>
+    <small>Tap a bill to open its actual-balance chart. These are saved balance changes, not a transaction breakdown: a rise can reflect purchases, interest, fees, transfers, or corrections. Third Federal and Yorktown Taxes are excluded${excludeGreenSky ? ", as is Green Sky" : ""}; only bills in both months are compared.</small>
+  </section>`;
+}
+
 function renderAllBillBalanceHistoryDialog() {
   if (!allBillBalanceHistoryBody) return;
   if (allBillHistoryChartType === "scenario") { renderAllBillScenario(); return; }
@@ -9142,6 +9158,7 @@ function renderAllBillBalanceHistoryDialog() {
   const estimatedInterestTotal = interestSeries.reduce((sum, item) => sum + item.history.reduce((billSum, point) => billSum + (point.estimatedInterest || 0), 0), 0);
   const interestView = allBillHistoryChartType === "interest";
   allBillBalanceHistoryBody.innerHTML = `<p class="all-bill-history-explain">${interestView ? "Estimated monthly interest = saved previous balance × saved APR ÷ 12. This shows the effect of APR and balance changes over time; it is not a bank-reported interest charge. Totals sum only the saved months shown, so gaps in history are excluded." : `Each bill starts at <strong>$100</strong> in its first saved month with a nonzero balance. A value of $80 means its balance fell 20%; $120 means it rose 20%. These values compare progress, not dollars owed. ${allBillHistoryChartType === "lines" ? "Adaptive scale spreads small differences near $100; its vertical tick spacing is intentionally nonuniform." : allBillHistoryChartType === "panels" ? "Each panel has its own vertical scale so its trend is easy to see; compare the labels for magnitude." : "Ranked bars show the latest percentage change from each bill’s starting balance."}`}</p>
+    ${allBillHistoryExplainMonthly && allBillHistoryChartType === "panels" ? buildAllBillMonthlyChangeExplanation() : ""}
     ${interestView ? `<p class="interest-impact-caveat">Actual card interest can differ because issuers may use daily balances, multiple APRs, and grace periods. <a href="https://www.consumerfinance.gov/ask-cfpb/how-does-my-credit-card-company-calculate-the-amount-of-interest-i-owe-en-51/" target="_blank" rel="noopener noreferrer">How card interest is calculated</a></p>` : ""}
     <div class="all-bill-history-stats">${interestView ? `<span><strong>${interestSeries.length}</strong> bills with APR</span><span class="up"><strong>${escapeHtml(formatCurrency(latestInterestTotal))}</strong> latest monthly estimate</span><span><strong>${escapeHtml(formatCurrency(estimatedInterestTotal))}</strong> across saved months</span>` : `<span><strong>${selected.length}</strong> shown</span><span class="down"><strong>↘ ${falling}</strong> falling</span><span class="up"><strong>↗ ${rising}</strong> rising</span>`}<span><strong>${months.length}</strong> months</span></div>
     <div class="all-bill-history-chart-tabs" role="group" aria-label="Chart type"><button type="button" data-all-history-chart="lines" aria-pressed="${allBillHistoryChartType === "lines"}">Trend lines</button><button type="button" data-all-history-chart="panels" aria-pressed="${allBillHistoryChartType === "panels"}">Individual charts</button><button type="button" data-all-history-chart="ranking" aria-pressed="${allBillHistoryChartType === "ranking"}">Ranked change</button><button type="button" data-all-history-chart="interest" aria-pressed="${interestView}">Interest impact</button><button type="button" data-all-history-chart="payment" aria-pressed="false">Payment Made</button><button type="button" data-all-history-chart="scenario" aria-pressed="false">Scenario</button></div>
@@ -9156,8 +9173,10 @@ function renderAllBillBalanceHistoryDialog() {
   if (interestView) attachAllBillAmountBreakdowns("interest", interestSeries);
 }
 
-function openAllBillBalanceHistory() {
+function openAllBillBalanceHistory({ explainMonthly = false } = {}) {
   if (!isAdminClient() || !allBillBalanceHistoryDialog) return;
+  allBillHistoryExplainMonthly = explainMonthly;
+  if (explainMonthly) allBillHistoryChartType = "panels";
   selectedAllBillHistoryKeys = null;
   renderAllBillBalanceHistoryDialog();
   allBillBalanceHistoryDialog.showModal();
@@ -9897,6 +9916,7 @@ function calculateBillBalanceProgress(month, excludeGreenSky = false, currentBil
   const comparablePrincipal = matched.reduce((sum, key) => sum + (principalByBill.get(key) || 0), 0);
   const details = matched.map(key => ({
     name: currentBills.find(bill => String(bill.templateKey || bill.name || "").trim().toLowerCase() === key)?.name || key,
+    chartKey: String(currentBills.find(bill => String(bill.templateKey || bill.name || "").trim().toLowerCase() === key)?.templateKey || buildBudgetBillTemplateKey(currentBills.find(bill => String(bill.templateKey || bill.name || "").trim().toLowerCase() === key)?.name) || key).trim().toLowerCase(),
     previous: previous.get(key),
     current: current.get(key),
     principal: principalByBill.get(key) || 0,
@@ -9910,30 +9930,6 @@ function calculateBillBalanceProgress(month, excludeGreenSky = false, currentBil
     otherMovement: Math.round((comparablePrincipal - (previousTotal - currentTotal)) * 100) / 100,
     details,
     unmatched: previous.size + current.size - matched.length * 2 };
-}
-
-function renderBillBalanceProgressDetails(progress, priorProgress, priorLabel, displayBills, excludeGreenSky) {
-  if (!billBalanceProgressDetails) return;
-  if (!progress.available) {
-    billBalanceProgressDetails.innerHTML = `<h3>Monthly balance change</h3><p>No matching saved bill balances are available for ${escapeHtml(priorLabel)} and the selected month.</p>`;
-    return;
-  }
-  const tableBills = displayBills.filter(bill => !bill.hidden && (state.billGroupView === "full" || getBillDueGroup(bill) === state.billGroupView));
-  const tablePrincipal = tableBills.reduce((sum, bill) => sum + normalizeMoney(bill.paidAmount) - calculateMonthlyInterestPortion(getEffectiveBillInterestBalance(bill), bill.apr), 0);
-  const scopeDifference = tablePrincipal - progress.comparablePrincipal;
-  const notableRows = [...progress.details].sort((a, b) => Math.abs(b.otherMovement) - Math.abs(a.otherMovement)).slice(0, 8);
-  const monthlyComparison = priorProgress.available && progress.change >= 0 && priorProgress.change >= 0
-    ? `<p><strong>Simple monthly comparison:</strong> This month's balances fell ${escapeHtml(formatCurrency(progress.change))}, compared with ${escapeHtml(formatCurrency(priorProgress.change))} in ${escapeHtml(priorLabel)}. That is ${escapeHtml(formatCurrency(Math.abs(progress.change - priorProgress.change)))} ${progress.change < priorProgress.change ? "less" : "more"} reduction. New charges may be one reason, but the saved balances alone do not prove it.${progress.count !== priorProgress.count ? " The compared bill sets also differ between the two periods." : ""}</p>`
-    : "";
-  billBalanceProgressDetails.innerHTML = `
-    <h3>Why principal paid and balance change differ</h3>
-    ${monthlyComparison}
-    <p><strong>Principal Paid in the current table:</strong> ${escapeHtml(formatSignedCurrency(tablePrincipal))}. This is Paid Amt minus estimated Interest Paid for visible rows in the selected bill group.</p>
-    <p><strong>Principal estimate for comparable bills:</strong> ${escapeHtml(formatSignedCurrency(progress.comparablePrincipal))}. Difference from the current table: ${escapeHtml(formatSignedCurrency(scopeDifference))}. The balance comparison includes hidden bills present in both months, but excludes Third Federal, Yorktown Taxes, ${excludeGreenSky ? "Green Sky, " : ""}and bills absent from either month.</p>
-    <p><strong>Reconciliation:</strong> ${escapeHtml(formatSignedCurrency(progress.comparablePrincipal))} comparable principal − ${escapeHtml(formatSignedCurrency(progress.otherMovement))} net other movement = <strong>${escapeHtml(formatSignedCurrency(progress.change))} ${progress.change < 0 ? "balance increase" : "balance reduction"}</strong> since ${escapeHtml(priorLabel)}. Positive other movement offsets principal payments. Negative other movement adds to the reduction.</p>
-    <p>Other movement is inferred from saved balances. It can include purchases, posted interest, fees, credits, transfers, corrections, or timing. This view cannot identify the exact cause without transaction records; Interest Paid is an estimate.</p>
-    <div class="bill-balance-progress-table-wrap"><table><thead><tr><th>Bill</th><th>${escapeHtml(priorLabel)} balance</th><th>Current balance</th><th>Principal estimate</th><th>Other movement</th></tr></thead><tbody>${notableRows.map(item => `<tr><th>${escapeHtml(item.name)}</th><td>${escapeHtml(formatCurrency(item.previous))}</td><td>${escapeHtml(formatCurrency(item.current))}</td><td>${escapeHtml(formatSignedCurrency(item.principal))}</td><td>${escapeHtml(formatSignedCurrency(item.otherMovement))}</td></tr>`).join("")}</tbody></table></div>
-    <small>Largest absolute differences shown first. Other movement = current balance − prior balance + estimated principal.</small>`;
 }
 
 function updateBillTotals() {
@@ -10020,31 +10016,17 @@ function updateBillTotals() {
   billPastDue.parentElement?.setAttribute("title", `${pastDue} scheduled bill${pastDue === 1 ? " is" : "s are"} past due.`);
   if (billBalanceProgressCard && billBalanceProgress) {
     billBalanceProgressCard.hidden = !isAdminClient();
-    if (!isAdminClient() && billBalanceProgressDetails) billBalanceProgressDetails.hidden = true;
     if (isAdminClient()) {
       const excludeGreenSky = Boolean(billProgressExcludeGreenSky?.checked);
       const progress = calculateBillBalanceProgress(state.billMonth || defaultBillMonth(), excludeGreenSky);
       const priorLabel = formatBudgetMonthLabel(progress.priorMonth);
-      const priorProgress = calculateBillBalanceProgress(progress.priorMonth, excludeGreenSky, state.monthlyBudgets?.[progress.priorMonth]?.bills || []);
       billBalanceProgress.textContent = !progress.available ? "—"
         : progress.change > 0 ? `↓ ${formatCurrency(progress.change)}`
         : progress.change < 0 ? `↑ ${formatCurrency(-progress.change)}` : "$0.00";
       billBalanceProgressCard.querySelector("span").textContent = `Balances vs ${priorLabel}`;
-      if (billBalanceProgressSummary) {
-        const difference = priorProgress.change - progress.change;
-        billBalanceProgressSummary.hidden = !progress.available || !priorProgress.available || progress.change < 0 || priorProgress.change < 0;
-        if (!billBalanceProgressSummary.hidden) {
-          billBalanceProgressSummary.textContent = difference > 0
-            ? `${formatCurrency(difference)} less reduction than ${priorLabel}; new charges may have offset payments.`
-            : difference < 0
-              ? `${formatCurrency(-difference)} more reduction than ${priorLabel}.`
-              : `Same balance reduction as ${priorLabel}.`;
-        }
-      }
       billBalanceProgressCard.title = !progress.available
         ? `No comparable saved bill balances are available for ${priorLabel}. Third Federal and Yorktown Taxes are excluded${excludeGreenSky ? "; Green Sky is also excluded" : ""}. Save both months to see progress.`
         : `${progress.count} bills present in both months, including hidden bills. Third Federal and Yorktown Taxes are excluded because they have a long payoff horizon. Green Sky is ${excludeGreenSky ? "excluded by your checkbox" : "included"}. ${priorLabel} balances ${formatCurrency(progress.previousTotal)} − selected-month balances ${formatCurrency(progress.currentTotal)} = ${formatSignedCurrency(progress.change)}. A down arrow means balances fell; an up arrow means they rose. ${progress.unmatched} other bills present in only one month are excluded to avoid false progress. Preview and simulation values are excluded.`;
-      renderBillBalanceProgressDetails(progress, priorProgress, priorLabel, displayBills, excludeGreenSky);
     }
   }
   if (adminProposedPreviewStatus) {
@@ -14344,6 +14326,11 @@ allBillBalanceHistoryBody?.addEventListener("change", event => {
   renderAllBillBalanceHistoryDialog();
 });
 allBillBalanceHistoryBody?.addEventListener("click", event => {
+  const monthlyBill = event.target.closest("[data-monthly-change-key]");
+  if (monthlyBill) {
+    openAllBillDetail(monthlyBill.dataset.monthlyChangeKey, "actual");
+    return;
+  }
   const scenarioTipTarget = event.target.closest("[data-scenario-tip]");
   if (scenarioTipTarget) { allBillAmountTooltipPinned = true; showAllBillScenarioTooltip(scenarioTipTarget); }
   else hideAllBillScenarioTooltip();

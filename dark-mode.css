@@ -79,9 +79,10 @@ html[data-theme="dark"] #budgetPanel .budget-metrics article.is-positive { backg
 html[data-theme="dark"] #budgetPanel .budget-metrics article.is-negative { background: #512a35; color: #fff0f2; border-color: #d38391; }
 html[data-theme="dark"] #budgetPanel .budget-metrics article.bill-balance-progress { background: #68458d; color: #fff; border-color: #bd9ce9; }
 html[data-theme="dark"] #budgetPanel .budget-metrics article.bill-balance-progress span { color: #f0e5ff; }
-html[data-theme="dark"] #budgetPanel .budget-metrics .bill-balance-progress-summary { color: #f3e6ff; }
-html[data-theme="dark"] #budgetPanel .bill-balance-progress-details { background: #30203e; color: #f7edff; border-color: #a37ac7; }
-html[data-theme="dark"] #budgetPanel .bill-balance-progress-table-wrap th, html[data-theme="dark"] #budgetPanel .bill-balance-progress-table-wrap td { border-color: #735888; color: #f7edff; }
+html[data-theme="dark"] #budgetPanel .bill-balance-progress #billBalanceProgressExplain { color: #fff1a8; }
+html[data-theme="dark"] .all-bill-monthly-change { background: #19334a; border-color: #547b99; color: #f0f6fb; }
+html[data-theme="dark"] .all-bill-monthly-change-lists li { border-color: #456078; }
+html[data-theme="dark"] .all-bill-monthly-change-lists li button { color: #9ed3ff; }
 html[data-theme="dark"] #budgetPanel .budget-metrics article span { color: #c7d8e8; }
 html[data-theme="dark"] #budgetPanel .budget-bill-list-header.is-simple { background: #263e56; color: #e8f3ff; border-color: #58728e; }
 html[data-theme="dark"] #budgetPanel .budget-bill-list-simple { background: #17283b; border-color: #4e6680; }
