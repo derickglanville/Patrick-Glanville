@@ -2108,6 +2108,13 @@ const billCoverage = document.querySelector("#billCoverage");
 const billPastDue = document.querySelector("#billPastDue");
 const billBalanceProgressCard = document.querySelector("#billBalanceProgressCard");
 const billBalanceProgress = document.querySelector("#billBalanceProgress");
+const billProgressExcludeGreenSky = document.querySelector("#billProgressExcludeGreenSky");
+const billProgressFilterKey = "admin-balance-progress-exclude-green-sky";
+try { if (billProgressExcludeGreenSky) billProgressExcludeGreenSky.checked = localStorage.getItem(billProgressFilterKey) === "true"; } catch { /* This display preference is optional. */ }
+billProgressExcludeGreenSky?.addEventListener("change", () => {
+  try { localStorage.setItem(billProgressFilterKey, String(billProgressExcludeGreenSky.checked)); } catch { /* The current view still updates. */ }
+  updateBillTotals();
+});
 const adminProposedPreviewStatus = document.querySelector("#adminProposedPreviewStatus");
 const budgetAlert = document.querySelector("#budgetAlert");
 const upcomingBillsBanner = document.querySelector("#upcomingBillsBanner");
@@ -9828,14 +9835,16 @@ function refreshAdminBills() {
   render();
 }
 
-function calculateBillBalanceProgress(month) {
+function calculateBillBalanceProgress(month, excludeGreenSky = false) {
   const priorMonth = shiftMonthString(month, -1);
   const priorBills = state.monthlyBudgets?.[priorMonth]?.bills;
   if (!Array.isArray(priorBills)) return { priorMonth, available: false };
   const balancesByBill = bills => {
     const balances = new Map();
     for (const bill of bills) {
-      if (/third[\s-]*federal|yorktown[\s-]*tax/i.test(`${bill.name || ""} ${bill.templateKey || ""}`)) continue;
+      const identity = `${bill.name || ""} ${bill.templateKey || ""}`;
+      if (/third[\s-]*federal|yorktown[\s-]*tax/i.test(identity) ||
+          (excludeGreenSky && /green[\s-]*sky/i.test(identity))) continue;
       const key = String(bill.templateKey || bill.name || "").trim().toLowerCase();
       if (key) balances.set(key, (balances.get(key) || 0) + normalizeMoney(bill.currentBalance));
     }
@@ -9939,15 +9948,16 @@ function updateBillTotals() {
   if (billBalanceProgressCard && billBalanceProgress) {
     billBalanceProgressCard.hidden = !isAdminClient();
     if (isAdminClient()) {
-      const progress = calculateBillBalanceProgress(state.billMonth || defaultBillMonth());
+      const excludeGreenSky = Boolean(billProgressExcludeGreenSky?.checked);
+      const progress = calculateBillBalanceProgress(state.billMonth || defaultBillMonth(), excludeGreenSky);
       const priorLabel = formatBudgetMonthLabel(progress.priorMonth);
       billBalanceProgress.textContent = !progress.available ? "—"
         : progress.change > 0 ? `↓ ${formatCurrency(progress.change)}`
         : progress.change < 0 ? `↑ ${formatCurrency(-progress.change)}` : "$0.00";
       billBalanceProgressCard.querySelector("span").textContent = `Balances vs ${priorLabel}`;
       billBalanceProgressCard.title = !progress.available
-        ? `No comparable saved bill balances are available for ${priorLabel}. Third Federal and Yorktown Taxes are excluded. Save both months to see progress.`
-        : `${progress.count} bills present in both months, including hidden bills. Third Federal and Yorktown Taxes are excluded because they have a long payoff horizon. Green Sky remains included. ${priorLabel} balances ${formatCurrency(progress.previousTotal)} − selected-month balances ${formatCurrency(progress.currentTotal)} = ${formatSignedCurrency(progress.change)}. A down arrow means balances fell; an up arrow means they rose. ${progress.unmatched} other bills present in only one month are excluded to avoid false progress. Preview and simulation values are excluded.`;
+        ? `No comparable saved bill balances are available for ${priorLabel}. Third Federal and Yorktown Taxes are excluded${excludeGreenSky ? "; Green Sky is also excluded" : ""}. Save both months to see progress.`
+        : `${progress.count} bills present in both months, including hidden bills. Third Federal and Yorktown Taxes are excluded because they have a long payoff horizon. Green Sky is ${excludeGreenSky ? "excluded by your checkbox" : "included"}. ${priorLabel} balances ${formatCurrency(progress.previousTotal)} − selected-month balances ${formatCurrency(progress.currentTotal)} = ${formatSignedCurrency(progress.change)}. A down arrow means balances fell; an up arrow means they rose. ${progress.unmatched} other bills present in only one month are excluded to avoid false progress. Preview and simulation values are excluded.`;
     }
   }
   if (adminProposedPreviewStatus) {

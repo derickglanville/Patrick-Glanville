@@ -871,6 +871,8 @@ textarea {
   font-weight: 800;
 }
 #budgetPanel .budget-metrics article.bill-balance-progress span { color: #361b54; font-weight: 700; }
+#budgetPanel .budget-metrics .bill-progress-filter { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: .72rem; line-height: 1.1; cursor: pointer; white-space: nowrap; }
+#budgetPanel .budget-metrics .bill-progress-filter input { width: 14px; height: 14px; margin: 0; accent-color: #66319c; }
 
 .budget-metrics article.is-negative {
   border-color: #c94b4b;
