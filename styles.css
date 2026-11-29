@@ -874,7 +874,9 @@ textarea {
 #budgetPanel .budget-metrics .bill-progress-actions { display: flex; align-items: center; gap: 5px; margin-top: 4px; white-space: nowrap; }
 #budgetPanel .budget-metrics .bill-progress-filter { display: flex; align-items: center; gap: 4px; font-size: .66rem; line-height: 1.1; cursor: pointer; white-space: nowrap; }
 #budgetPanel .budget-metrics .bill-progress-filter input { width: 14px; height: 14px; margin: 0; accent-color: #66319c; }
-#budgetPanel .bill-balance-progress #billBalanceProgressExplain { width: fit-content; min-height: 0; margin: 0; padding: 0; border: 0; background: none; color: #361b54; font-size: .66rem; font-weight: 800; text-decoration: underline; cursor: pointer; }
+#budgetPanel .bill-balance-progress #billBalanceProgressExplain { width: fit-content; min-height: 0; margin: 0; padding: 3px 7px; border: 1px solid #096b5d; border-radius: 5px; background: #b8efdb; color: #064b43; font-size: .68rem; font-weight: 900; white-space: nowrap; box-shadow: 0 1px 2px #174e4233; cursor: pointer; }
+#budgetPanel .bill-balance-progress #billBalanceProgressExplain:hover,
+#budgetPanel .bill-balance-progress #billBalanceProgressExplain:focus-visible { background: #8ee1c4; outline: 2px solid #075a50; outline-offset: 1px; }
 
 .budget-metrics article.is-negative {
   border-color: #c94b4b;
