@@ -860,21 +860,29 @@ textarea {
 }
 
 #budgetPanel .budget-metrics article {
-  padding: 4px 8px;
-  min-height: 34px;
+  padding: 3px 7px;
+  min-height: 32px;
 }
 
-#budgetPanel .budget-metrics article.bill-balance-progress {
+#budgetPanel .budget-metrics article.bill-balance-progress:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-content: center;
+  align-items: center;
+  gap: 1px 4px;
   background: #c4a3ec;
   border: 2px solid #8050b5;
   color: #27113f;
   font-weight: 800;
 }
 #budgetPanel .budget-metrics article.bill-balance-progress span { color: #361b54; font-weight: 700; }
-#budgetPanel .budget-metrics .bill-progress-actions { display: flex; align-items: center; gap: 5px; margin-top: 4px; white-space: nowrap; }
-#budgetPanel .budget-metrics .bill-progress-filter { display: flex; align-items: center; gap: 4px; font-size: .66rem; line-height: 1.1; cursor: pointer; white-space: nowrap; }
-#budgetPanel .budget-metrics .bill-progress-filter input { width: 14px; height: 14px; margin: 0; accent-color: #66319c; }
-#budgetPanel .bill-balance-progress #billBalanceProgressExplain { width: fit-content; min-height: 0; margin: 0; padding: 3px 7px; border: 1px solid #096b5d; border-radius: 5px; background: #b8efdb; color: #064b43; font-size: .68rem; font-weight: 900; white-space: nowrap; box-shadow: 0 1px 2px #174e4233; cursor: pointer; }
+#budgetPanel .budget-metrics article.bill-balance-progress > strong { grid-column: 1; grid-row: 1; }
+#budgetPanel .budget-metrics article.bill-balance-progress > span { grid-column: 1; grid-row: 2; white-space: nowrap; }
+#budgetPanel .budget-metrics .bill-progress-actions { display: contents; }
+#budgetPanel .budget-metrics .bill-progress-filter { grid-column: 2; grid-row: 2; display: flex; align-items: center; gap: 2px; font-size: .58rem; line-height: 1; cursor: pointer; white-space: nowrap; }
+#budgetPanel .budget-metrics .bill-progress-filter input { width: 12px; height: 12px; margin: 0; accent-color: #66319c; }
+#budgetPanel .bill-balance-progress #billBalanceProgressExplain { grid-column: 2; grid-row: 1; width: fit-content; min-height: 0; margin: 0; padding: 1px 4px; border: 1px solid #096b5d; border-radius: 5px; background: #b8efdb; color: #064b43; font-size: .62rem; font-weight: 900; white-space: nowrap; box-shadow: 0 1px 2px #174e4233; cursor: pointer; }
 #budgetPanel .bill-balance-progress #billBalanceProgressExplain:hover,
 #budgetPanel .bill-balance-progress #billBalanceProgressExplain:focus-visible { background: #8ee1c4; outline: 2px solid #075a50; outline-offset: 1px; }
 

@@ -10150,7 +10150,7 @@ function updateBillTotals() {
       billBalanceProgress.textContent = !progress.available ? "—"
         : progress.change > 0 ? `↓ ${formatCurrency(progress.change)}`
         : progress.change < 0 ? `↑ ${formatCurrency(-progress.change)}` : "$0.00";
-      billBalanceProgressCard.querySelector("span").textContent = `Balances vs ${priorLabel}`;
+      billBalanceProgressCard.querySelector("span").textContent = `vs ${priorLabel.replace(/^(\w{3})\w*/, "$1")}`;
       billBalanceProgressCard.title = !progress.available
         ? `No comparable saved bill balances are available for ${priorLabel}. Third Federal and Yorktown Taxes are excluded${excludeGreenSky ? "; Green Sky is also excluded" : ""}. Save both months to see progress.`
         : `${progress.count} bills present in both months, including hidden bills. Third Federal and Yorktown Taxes are excluded because they have a long payoff horizon. Green Sky is ${excludeGreenSky ? "excluded by your checkbox" : "included"}. ${priorLabel} balances ${formatCurrency(progress.previousTotal)} − selected-month balances ${formatCurrency(progress.currentTotal)} = ${formatSignedCurrency(progress.change)}. A down arrow means balances fell; an up arrow means they rose. ${progress.unmatched} other bills present in only one month are excluded to avoid false progress. Preview and simulation values are excluded.`;
