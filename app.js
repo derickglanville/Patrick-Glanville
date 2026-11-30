@@ -2328,7 +2328,7 @@ const BILL_HEADER_TOOLTIPS = {
   "Bill": "Bill or account name.",
   "Type": "Bill category used for planning and payoff rules.",
   "APR": "Annual percentage rate. It is used to estimate monthly interest and the payoff date.",
-  "Interest Paid": "Estimated interest portion of this month's recorded Paid Amt, capped at that payment. No payment means $0 interest paid. This is not a bank-reported interest charge. Click to view the column total.",
+  "Interest Paid": "Recorded payments show their estimated interest portion. A tilde (~) marks expected interest for an unpaid bill if its scheduled due amount is paid, based on balance × APR ÷ 12 and capped at the due amount. Totals include recorded payments only. These are not bank-reported interest charges.",
   "Principal Paid": "Recorded Paid Amt minus its estimated interest portion. No payment means $0 principal paid. This is a planning estimate, not a bank-reported principal amount. Click to view the column total.",
   "Prev Bal": "Balance carried into the selected month from the prior month’s closing balance. Click to view the column total.",
   "Current Bal": "Current recorded balance for the selected month. Click to view the column total.",
@@ -4953,6 +4953,23 @@ function estimateBillPaymentAllocation(bill) {
   const estimatedInterest = calculateMonthlyInterestPortion(getEffectiveBillInterestBalance(bill), bill?.apr);
   const interestPaid = Math.min(paid, estimatedInterest);
   return { interestPaid, principalPaid: paid - interestPaid };
+}
+
+function getBillInterestDisplay(bill) {
+  const { interestPaid } = estimateBillPaymentAllocation(bill);
+  const expected = Math.min(
+    Math.max(0, getEffectiveBillAmount(bill)),
+    calculateMonthlyInterestPortion(getEffectiveBillInterestBalance(bill), bill?.apr)
+  );
+  const hasPayment = normalizeMoney(bill?.paidAmount) > 0;
+  return {
+    value: hasPayment || !expected ? formatCurrency(interestPaid) : `~${formatCurrency(expected)}`,
+    title: hasPayment
+      ? `Estimated interest allocated to the recorded payment: ${formatCurrency(interestPaid)}. Expected interest on the scheduled due amount: ${formatCurrency(expected)}. This is not a bank-reported charge.`
+      : `No payment recorded: interest paid is $0.00. Expected interest if the scheduled due amount is paid: ${formatCurrency(expected)}. Estimated from saved balance × APR ÷ 12, capped at the due amount; not a bank-reported charge.`,
+    expected: hasPayment ? 0 : expected,
+    isExpected: !hasPayment && expected > 0
+  };
 }
 
 function calculateCurrentBalanceFromPayment(previousBalance, paidAmount, apr) {
@@ -7853,6 +7870,7 @@ function renderBills() {
     const totals = billsForTotals.reduce((acc, bill) => {
       const { interestPaid, principalPaid } = estimateBillPaymentAllocation(bill);
       acc.interestPaid += interestPaid;
+      acc.expectedInterest += getBillInterestDisplay(bill).expected;
       acc.principalPaid += principalPaid;
       acc.previousBalance += getEffectiveBillPreviousBalance(bill);
       acc.currentBalance += getEffectiveBillCurrentBalance(bill);
@@ -7866,6 +7884,7 @@ function renderBills() {
       return acc;
     }, {
       interestPaid: 0,
+      expectedInterest: 0,
       principalPaid: 0,
       previousBalance: 0,
       currentBalance: 0,
@@ -7890,7 +7909,7 @@ function renderBills() {
       <div class="budget-bill-total-cell budget-bill-total-label bill-col-name">Totals</div>
       <div class="budget-bill-total-cell bill-col-type">-</div>
       <div class="budget-bill-total-cell bill-col-apr">-</div>
-      <div class="budget-bill-total-cell bill-col-interest-paid">${escapeHtml(formatCurrency(totals.interestPaid))}</div>
+      <div class="budget-bill-total-cell bill-col-interest-paid" title="Interest allocated to recorded payments: ${escapeAttribute(formatCurrency(totals.interestPaid))}. Additional expected interest on unpaid scheduled amounts: ${escapeAttribute(formatCurrency(totals.expectedInterest))}. Expected amounts are not included in this actual-payment total.">${escapeHtml(formatCurrency(totals.interestPaid))}</div>
       <div class="budget-bill-total-cell bill-col-principal-paid" title="Recorded Paid Amt minus estimated interest allocated to those payments">${escapeHtml(formatCurrency(totals.principalPaid))}</div>
       <div class="budget-bill-total-cell bill-col-prev-bal">${escapeHtml(formatCurrency(totals.previousBalance))}</div>
       <div class="budget-bill-total-cell bill-col-current-bal">${escapeHtml(formatSignedCurrency(totals.currentBalance))}</div>
@@ -7931,6 +7950,7 @@ function renderBills() {
     const effectiveCurrentBalance = getEffectiveBillCurrentBalance(bill);
     const creditLineTooltip = getCreditLineAvailabilityTooltip(bill.creditLimit, effectiveCurrentBalance, isAdminProposedPreviewActive() && normalizeMoney(bill.proposedAmount) > 0);
     const { interestPaid, principalPaid } = estimateBillPaymentAllocation(bill);
+    const interestDisplay = getBillInterestDisplay(bill);
     const estimatedMonthlyInterest = calculateMonthlyInterestPortion(getEffectiveBillInterestBalance(bill), bill.apr);
     const interestPriority = getAdminInterestPriority(bill, estimatedMonthlyInterest, recommendedPayment);
     const balanceDiff = effectiveCurrentBalance - effectivePreviousBalance;
@@ -7964,7 +7984,7 @@ function renderBills() {
       </label>
       <label class="budget-bill-field bill-col-interest-paid">
         <span>Interest paid</span>
-        <input class="bill-interest-paid" type="text" value="${escapeAttribute(formatCurrency(interestPaid))}" aria-label="Interest paid" readonly>
+        <input class="bill-interest-paid${interestDisplay.isExpected ? " is-expected-interest" : ""}" type="text" value="${escapeAttribute(interestDisplay.value)}" aria-label="${interestDisplay.isExpected ? "Expected interest if scheduled amount is paid" : "Interest paid"}" title="${escapeAttribute(interestDisplay.title)}" readonly>
       </label>
       <label class="budget-bill-field bill-col-principal-paid" title="Recorded Paid Amt minus its estimated interest portion; zero until a payment is recorded.">
         <span>Principal paid</span>
@@ -9909,7 +9929,11 @@ function updateBillFromRow(row, options = {}) {
       );
     }
     if (interestInput) {
-      interestInput.value = formatCurrency(estimateBillPaymentAllocation(bill).interestPaid);
+      const interestDisplay = getBillInterestDisplay(bill);
+      interestInput.value = interestDisplay.value;
+      interestInput.title = interestDisplay.title;
+      interestInput.classList.toggle("is-expected-interest", interestDisplay.isExpected);
+      interestInput.setAttribute("aria-label", interestDisplay.isExpected ? "Expected interest if scheduled amount is paid" : "Interest paid");
     }
     if (principalInput) {
       principalInput.value = formatCurrency(estimateBillPaymentAllocation(bill).principalPaid);

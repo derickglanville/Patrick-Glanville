@@ -4634,6 +4634,12 @@ body[data-device-layout="compact"] .budget-panel-popout .budget-bill-list-simple
   border-color: #ef4444;
 }
 
+.budget-bill-item:not(.budget-bill-item-simple) .bill-interest-paid.is-expected-interest {
+  color: #8a4b00;
+  background: #fff3ce;
+  border-color: #d99b26;
+}
+
 .budget-bill-item:not(.budget-bill-item-simple) .bill-principal-paid {
   color: #155e75;
   background: #f0fbff;
