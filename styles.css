@@ -1247,7 +1247,16 @@ textarea {
   transition: color .16s ease, text-decoration-color .16s ease;
 }
 #budgetPanel .budget-bill-list-header:not(.is-simple) .bill-col-type { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; }
-#budgetPanel .budget-bill-list-header:not(.is-simple) #adminBillTypeFilter { width: 100%; min-width: 0; height: 21px; padding: 0 1px; border: 1px solid #90abc7; border-radius: 4px; background: #fff; color: #163b60; font-size: .66rem; font-weight: 700; text-transform: none; letter-spacing: 0; }
+#budgetPanel .budget-bill-list-header:not(.is-simple) #adminBillTypeFilter { width: 100%; min-width: 0; height: 21px; padding: 0 1px; border: 1px solid #90abc7; border-radius: 4px; background: #fff; color: #163b60; font-size: .66rem; font-weight: 700; text-transform: none; letter-spacing: 0; cursor: pointer; }
+.admin-bill-type-dialog { width: min(390px, calc(100vw - 28px)); max-height: calc(100vh - 32px); padding: 16px; border: 1px solid #a8bfd6; border-radius: 12px; background: #fff; color: #193a59; box-shadow: 0 12px 40px #10283d55; }
+.admin-bill-type-dialog::backdrop { background: #0b1d30a8; }
+.admin-bill-type-dialog .dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.admin-bill-type-dialog .dialog-head h2 { margin: 0; font-size: 1.15rem; }
+.admin-bill-type-dialog p { margin: 8px 0 12px; }
+.admin-bill-type-options { display: grid; gap: 5px; }
+.admin-bill-type-options label { display: flex; align-items: center; gap: 9px; padding: 8px; border: 1px solid #c4d5e6; border-radius: 7px; cursor: pointer; }
+.admin-bill-type-options input { width: 17px; height: 17px; accent-color: #1768b6; }
+.admin-bill-type-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 
 .budget-bill-list-header .bill-col.is-summable:hover,
 .budget-bill-list-header .bill-col.is-summable:focus-visible {

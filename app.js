@@ -7545,13 +7545,43 @@ function usesAdminResponsiveGrid() {
   return isAdminClient() && ["phone", "tablet"].includes(document.body.dataset.deviceLayout);
 }
 
-let adminBillTypeFilter = "";
+const adminBillTypeFilter = new Set();
+function billMatchesAdminTypeFilter(bill) {
+  return !adminBillTypeFilter.size || adminBillTypeFilter.has(bill.type);
+}
+function adminBillTypeFilterLabel() {
+  return adminBillTypeFilter.size ? `${adminBillTypeFilter.size} selected` : "All types";
+}
+function openAdminBillTypeFilterDialog() {
+  const dialog = document.querySelector("#adminBillTypeFilterDialog");
+  if (!dialog) return;
+  dialog.querySelector("#adminBillTypeFilterOptions").innerHTML = ADMIN_BILL_TYPE_OPTIONS.map(type =>
+    `<label><input type="checkbox" value="${escapeAttribute(type)}" ${adminBillTypeFilter.has(type) ? "checked" : ""}>${escapeHtml(type)}</label>`
+  ).join("");
+  if (!dialog.open) dialog.showModal();
+}
+document.querySelector("#adminBillTypeFilterApply")?.addEventListener("click", () => {
+  const dialog = document.querySelector("#adminBillTypeFilterDialog");
+  adminBillTypeFilter.clear();
+  dialog.querySelectorAll('#adminBillTypeFilterOptions input:checked').forEach(input => adminBillTypeFilter.add(input.value));
+  dialog.close();
+  mobileBillView.billId = null;
+  renderBills();
+});
+document.querySelector("#adminBillTypeFilterClear")?.addEventListener("click", () => {
+  const dialog = document.querySelector("#adminBillTypeFilterDialog");
+  adminBillTypeFilter.clear();
+  dialog.close();
+  mobileBillView.billId = null;
+  renderBills();
+});
+document.querySelector("#adminBillTypeFilterClose")?.addEventListener("click", () => document.querySelector("#adminBillTypeFilterDialog")?.close());
 const mobileBillView = { filter: "all", billId: null, context: "" };
 
 function getMobileNavigableBills() {
   const bills = getBillsForCurrentDisplay();
   return clientUsesBillGrouping()
-    ? bills.filter(bill => !bill.hidden && (!adminBillTypeFilter || bill.type === adminBillTypeFilter)).sort(compareBillsByDueDate)
+    ? bills.filter(bill => !bill.hidden && billMatchesAdminTypeFilter(bill)).sort(compareBillsByDueDate)
     : bills;
 }
 
@@ -7628,11 +7658,10 @@ function updateMobileBillNavigator() {
     mobileBillView.context = context;
   }
   const bills = getMobileNavigableBills();
-  const typeSelect = navigator.querySelector("#mobileBillTypeFilter");
-  if (typeSelect) {
-    typeSelect.parentElement.hidden = !isAdminClient();
-    typeSelect.innerHTML = `<option value="">All types</option>${ADMIN_BILL_TYPE_OPTIONS.map(type => `<option value="${escapeAttribute(type)}">${escapeHtml(type)}</option>`).join("")}`;
-    typeSelect.value = adminBillTypeFilter;
+  const typeButton = navigator.querySelector("#mobileBillTypeFilter");
+  if (typeButton) {
+    typeButton.parentElement.hidden = !isAdminClient();
+    typeButton.textContent = `${adminBillTypeFilterLabel()} ▾`;
   }
   const filtered = bills.filter(mobileBillMatchesFilter);
   if (!filtered.some(bill => bill.id === mobileBillView.billId)) {
@@ -7682,11 +7711,7 @@ function updateMobileBillNavigator() {
     updateMobileBillNavigator();
     if (mobileBillView.filter === "all") openMobileBillGrid();
   }));
-  typeSelect?.addEventListener("change", () => {
-    adminBillTypeFilter = typeSelect.value;
-    mobileBillView.billId = null;
-    renderBills();
-  });
+  typeButton?.addEventListener("click", openAdminBillTypeFilterDialog);
   select.addEventListener("change", () => {
     mobileBillView.billId = select.value;
     updateMobileBillNavigator();
@@ -7819,11 +7844,10 @@ function renderBills() {
     mid: visibleBills.filter(bill => getBillDueGroup(bill) === "mid"),
     late: visibleBills.filter(bill => getBillDueGroup(bill) === "late")
   };
-  if (!visibleBills.some(bill => bill.type === adminBillTypeFilter)) adminBillTypeFilter = "";
   const filteredBills = usesSimpleBills
     ? []
     : (mobileAdminCards || state.billGroupView === "full" ? visibleBills : (billGroups[state.billGroupView] || []))
-      .filter(bill => !adminBillTypeFilter || bill.type === adminBillTypeFilter);
+      .filter(billMatchesAdminTypeFilter);
 
   const buildBillTotalsRow = billsForTotals => {
     const totals = billsForTotals.reduce((acc, bill) => {
@@ -8181,13 +8205,8 @@ function renderBills() {
     if (!usesSimpleBills) {
       billListHeader.querySelector(".bill-col-name").textContent = `Bill (${filteredBills.length})`;
       const typeHeader = billListHeader.querySelector(".bill-col-type");
-      typeHeader.innerHTML = `Type<select id="adminBillTypeFilter" aria-label="Filter bills by type" title="Show only bills of this type; totals follow the visible rows"><option value="">All types</option>${ADMIN_BILL_TYPE_OPTIONS.map(type => `<option value="${escapeAttribute(type)}">${escapeHtml(type)}</option>`).join("")}</select>`;
-      typeHeader.querySelector("select").value = adminBillTypeFilter;
-      typeHeader.querySelector("select").addEventListener("change", event => {
-        adminBillTypeFilter = event.target.value;
-        mobileBillView.billId = null;
-        renderBills();
-      });
+      typeHeader.innerHTML = `Type<button id="adminBillTypeFilter" type="button" aria-haspopup="dialog" aria-controls="adminBillTypeFilterDialog" title="Choose one or more bill types; grid totals follow the visible rows">${adminBillTypeFilterLabel()} ▾</button>`;
+      typeHeader.querySelector("button").addEventListener("click", openAdminBillTypeFilterDialog);
     }
     if (!usesSimpleBills) {
       billListHeader.querySelector(".bill-col-payoff-date")?.insertAdjacentHTML(
@@ -8204,7 +8223,7 @@ function renderBills() {
     if (hiddenHeader) {
       hiddenHeader.innerHTML = billListHeader.innerHTML;
       if (!usesSimpleBills) hiddenHeader.querySelector(".bill-col-name").textContent = `Bill (${hiddenBills.length})`;
-      hiddenHeader.querySelector(".bill-col-type select")?.remove();
+      hiddenHeader.querySelector(".bill-col-type button")?.remove();
       hiddenHeader.querySelectorAll(".is-summable").forEach(cell => {
         cell.classList.remove("is-summable");
         ["tabindex", "role", "aria-label"].forEach(attribute => cell.removeAttribute(attribute));
