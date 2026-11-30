@@ -2280,17 +2280,11 @@ const BILL_AUDIT_FIELD_LABELS = {
 const BILL_COLUMN_SUM_CONFIG = {
   "bill-col-interest-paid": {
     label: "Interest paid",
-    getValue: bill => calculateMonthlyInterestPortion(
-      getEffectiveBillInterestBalance(bill),
-      bill.apr
-    )
+    getValue: bill => estimateBillPaymentAllocation(bill).interestPaid
   },
   "bill-col-principal-paid": {
     label: "Principal paid",
-    getValue: bill => normalizeMoney(bill.paidAmount) - calculateMonthlyInterestPortion(
-      getEffectiveBillInterestBalance(bill),
-      bill.apr
-    )
+    getValue: bill => estimateBillPaymentAllocation(bill).principalPaid
   },
   "bill-col-prev-bal": {
     label: "Previous balance",
@@ -2334,8 +2328,8 @@ const BILL_HEADER_TOOLTIPS = {
   "Bill": "Bill or account name.",
   "Type": "Bill category used for planning and payoff rules.",
   "APR": "Annual percentage rate. It is used to estimate monthly interest and the payoff date.",
-  "Interest Paid": "Estimated monthly interest: Previous Balance × APR ÷ 12. During Preview Proposed Reductions, it uses the temporarily reduced Current Balance. Click to view the column total.",
-  "Principal Paid": "Paid Amt minus estimated Interest Paid for this month. A negative value means the recorded payment is below the estimated interest. This is a planning estimate, not a bank-reported principal amount. Click to view the column total.",
+  "Interest Paid": "Estimated interest portion of this month's recorded Paid Amt, capped at that payment. No payment means $0 interest paid. This is not a bank-reported interest charge. Click to view the column total.",
+  "Principal Paid": "Recorded Paid Amt minus its estimated interest portion. No payment means $0 principal paid. This is a planning estimate, not a bank-reported principal amount. Click to view the column total.",
   "Prev Bal": "Balance carried into the selected month from the prior month’s closing balance. Click to view the column total.",
   "Current Bal": "Current recorded balance for the selected month. Click to view the column total.",
   "Proposed": "Optional one-time cash reduction. Turn on Preview Proposed Reductions, then select an amount to temporarily subtract it from Current Bal and recalculate the grid. The saved actual balance is never changed.",
@@ -4952,6 +4946,13 @@ function calculateMonthlyInterestPortion(balance, apr) {
   const aprNumber = parseAprNumber(apr);
   if (!normalizedBalance || !aprNumber) return 0;
   return normalizedBalance * (aprNumber / 100 / 12);
+}
+
+function estimateBillPaymentAllocation(bill) {
+  const paid = Math.max(0, normalizeMoney(bill?.paidAmount));
+  const estimatedInterest = calculateMonthlyInterestPortion(getEffectiveBillInterestBalance(bill), bill?.apr);
+  const interestPaid = Math.min(paid, estimatedInterest);
+  return { interestPaid, principalPaid: paid - interestPaid };
 }
 
 function calculateCurrentBalanceFromPayment(previousBalance, paidAmount, apr) {
@@ -7826,9 +7827,9 @@ function renderBills() {
 
   const buildBillTotalsRow = billsForTotals => {
     const totals = billsForTotals.reduce((acc, bill) => {
-      const interestPaid = calculateMonthlyInterestPortion(getEffectiveBillInterestBalance(bill), bill.apr);
+      const { interestPaid, principalPaid } = estimateBillPaymentAllocation(bill);
       acc.interestPaid += interestPaid;
-      acc.principalPaid += normalizeMoney(bill.paidAmount) - interestPaid;
+      acc.principalPaid += principalPaid;
       acc.previousBalance += getEffectiveBillPreviousBalance(bill);
       acc.currentBalance += getEffectiveBillCurrentBalance(bill);
       acc.proposed += normalizeMoney(bill.proposedAmount);
@@ -7866,7 +7867,7 @@ function renderBills() {
       <div class="budget-bill-total-cell bill-col-type">-</div>
       <div class="budget-bill-total-cell bill-col-apr">-</div>
       <div class="budget-bill-total-cell bill-col-interest-paid">${escapeHtml(formatCurrency(totals.interestPaid))}</div>
-      <div class="budget-bill-total-cell bill-col-principal-paid" title="Total Paid Amt minus total estimated Interest Paid">${escapeHtml(formatSignedCurrency(totals.principalPaid))}</div>
+      <div class="budget-bill-total-cell bill-col-principal-paid" title="Recorded Paid Amt minus estimated interest allocated to those payments">${escapeHtml(formatCurrency(totals.principalPaid))}</div>
       <div class="budget-bill-total-cell bill-col-prev-bal">${escapeHtml(formatCurrency(totals.previousBalance))}</div>
       <div class="budget-bill-total-cell bill-col-current-bal">${escapeHtml(formatSignedCurrency(totals.currentBalance))}</div>
       <div class="budget-bill-total-cell bill-col-proposed">${isAdminProposedPreviewActive() ? escapeHtml(formatCurrency(totals.proposed)) : "—"}</div>
@@ -7905,12 +7906,12 @@ function renderBills() {
     const effectivePreviousBalance = getEffectiveBillPreviousBalance(bill);
     const effectiveCurrentBalance = getEffectiveBillCurrentBalance(bill);
     const creditLineTooltip = getCreditLineAvailabilityTooltip(bill.creditLimit, effectiveCurrentBalance, isAdminProposedPreviewActive() && normalizeMoney(bill.proposedAmount) > 0);
-    const interestPaid = calculateMonthlyInterestPortion(getEffectiveBillInterestBalance(bill), bill.apr);
-    const principalPaid = normalizeMoney(bill.paidAmount) - interestPaid;
-    const interestPriority = getAdminInterestPriority(bill, interestPaid, recommendedPayment);
+    const { interestPaid, principalPaid } = estimateBillPaymentAllocation(bill);
+    const estimatedMonthlyInterest = calculateMonthlyInterestPortion(getEffectiveBillInterestBalance(bill), bill.apr);
+    const interestPriority = getAdminInterestPriority(bill, estimatedMonthlyInterest, recommendedPayment);
     const balanceDiff = effectiveCurrentBalance - effectivePreviousBalance;
     const notesDisplay = bill.status === "Paid"
-      ? buildAdminPaidBillProgressNote(bill, interestPaid, recommendedPayment)
+      ? buildAdminPaidBillProgressNote(bill, estimatedMonthlyInterest, recommendedPayment)
       : normalizeBillNotes(bill.notes, bill.status);
     const balanceObservation = getBillCurrentBalanceObservation(bill);
     const paymentPriorityDisplay = getAdminPaymentPriorityDisplay(interestPriority);
@@ -7941,9 +7942,9 @@ function renderBills() {
         <span>Interest paid</span>
         <input class="bill-interest-paid" type="text" value="${escapeAttribute(formatCurrency(interestPaid))}" aria-label="Interest paid" readonly>
       </label>
-      <label class="budget-bill-field bill-col-principal-paid" title="Paid Amt minus estimated Interest Paid; a negative result means the payment is below estimated interest.">
+      <label class="budget-bill-field bill-col-principal-paid" title="Recorded Paid Amt minus its estimated interest portion; zero until a payment is recorded.">
         <span>Principal paid</span>
-        <input class="bill-principal-paid" type="text" value="${escapeAttribute(formatSignedCurrency(principalPaid))}" aria-label="Principal paid" readonly>
+        <input class="bill-principal-paid" type="text" value="${escapeAttribute(formatCurrency(principalPaid))}" aria-label="Principal paid" readonly>
       </label>
       <label class="budget-bill-field bill-col-prev-bal">
         <span>Previous balance</span>
@@ -9889,12 +9890,10 @@ function updateBillFromRow(row, options = {}) {
       );
     }
     if (interestInput) {
-      interestInput.value = formatCurrency(calculateMonthlyInterestPortion(bill.previousBalance, bill.apr));
+      interestInput.value = formatCurrency(estimateBillPaymentAllocation(bill).interestPaid);
     }
     if (principalInput) {
-      principalInput.value = formatSignedCurrency(
-        normalizeMoney(bill.paidAmount) - calculateMonthlyInterestPortion(bill.previousBalance, bill.apr)
-      );
+      principalInput.value = formatCurrency(estimateBillPaymentAllocation(bill).principalPaid);
     }
     if (recommendedInput) {
       const recommendations = calculateRecommendedBillPayments(state.bills);
@@ -10020,8 +10019,7 @@ function calculateBillBalanceProgress(month, excludeGreenSky = false, currentBil
   for (const bill of currentBills) {
     const key = String(bill.templateKey || bill.name || "").trim().toLowerCase();
     if (!matched.includes(key)) continue;
-    const estimatedInterest = calculateMonthlyInterestPortion(getEffectiveBillInterestBalance(bill), bill.apr);
-    principalByBill.set(key, (principalByBill.get(key) || 0) + normalizeMoney(bill.paidAmount) - estimatedInterest);
+    principalByBill.set(key, (principalByBill.get(key) || 0) + estimateBillPaymentAllocation(bill).principalPaid);
   }
   const comparablePrincipal = matched.reduce((sum, key) => sum + (principalByBill.get(key) || 0), 0);
   const details = matched.map(key => ({
