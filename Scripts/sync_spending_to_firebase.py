@@ -6,6 +6,7 @@ Spending Data/Budget-New.xlsx, or install the scheduled task alongside it.
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import sys
@@ -22,6 +23,28 @@ WORKBOOK = Path(__file__).resolve().parent.parent / "Spending Data" / "Budget-Ne
 FIRESTORE_BASE = "https://firestore.googleapis.com/v1/projects/glanville-issue-tracker/databases/(default)/documents/tracker_state"
 ADMIN_PREFIX = "admin-glanville-spending"
 KEY_FILE = WORKBOOK.parent / ".spending-sync-key"
+BALANCE_ANCHOR_FILE = WORKBOOK.parent / ".spending-balance-anchor.json"
+
+
+def row_fingerprint(row):
+    identity = [row["date"], row["description"], row["deposit"], row["deduct"]]
+    return hashlib.sha256(json.dumps(identity, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def apply_balance_anchor(years):
+    if not BALANCE_ANCHOR_FILE.is_file():
+        return
+    anchor = json.loads(BALANCE_ANCHOR_FILE.read_text(encoding="utf-8"))
+    ordered = sorted((row for rows in years.values() for row in rows), key=lambda row: (row["date"], row["sheetRow"]))
+    matches = [index for index, row in enumerate(ordered) if row_fingerprint(row) == anchor["fingerprint"]]
+    if len(matches) != 1:
+        raise RuntimeError("The confirmed Wells Fargo balance row was not found exactly once; sync stopped without changing Firebase.")
+    running_cents = round(float(anchor["balance"]) * 100)
+    for row in ordered[matches[0]:]:
+        if row is not ordered[matches[0]]:
+            running_cents += round((row["deposit"] or 0) * 100) - round((row["deduct"] or 0) * 100)
+        row["confirmedRunningBalance"] = running_cents / 100
+    ordered[matches[0]]["balanceAnchor"] = True
 
 
 def spending_category(description):
@@ -92,6 +115,7 @@ def transaction_rows():
             })
         for rows in years.values():
             rows.sort(key=lambda row: (row["date"], row["sheetRow"]), reverse=True)
+        apply_balance_anchor(years)
         return dict(sorted(years.items())), start_month, end_month
     finally:
         workbook.close()
