@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import smtplib
 import sys
 from datetime import date, datetime
@@ -19,7 +20,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 EMAIL_FOLDER = PROJECT_ROOT / "Email"
 SCRIPTS_FOLDER = PROJECT_ROOT / "Scripts"
 CHECKPOINT_PATH = EMAIL_FOLDER / "verizon-discount-sms-state.json"
-SMS_RECIPIENT = "9146722393@vtext.com"
+EMAIL_RECIPIENT = os.environ.get("VERIZON_DISCOUNT_REMINDER_EMAIL_TO", "dglanville@gmail.com").strip()
 LOYALTY_EXPIRATION = date(2027, 4, 12)
 LOYALTY_REMINDER_DAYS = (30, 14, 7, 1)
 PAPER_FREE_CHECK_DAY = 1
@@ -56,29 +57,29 @@ def reminder_messages(today: date) -> List[str]:
     return messages
 
 
-def send_sms(message_text: str) -> None:
+def send_email(message_text: str) -> None:
     sender_email, app_password = resolve_mail_credentials()
     if not app_password:
-        raise RuntimeError("Gmail app password is not configured for SMS delivery.")
+        raise RuntimeError("Gmail app password is not configured for email delivery.")
     message = MIMEText(message_text, "plain", "utf-8")
     message["From"] = sender_email
-    message["To"] = SMS_RECIPIENT
+    message["To"] = EMAIL_RECIPIENT
     message["Subject"] = "Verizon discount reminder"
     with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
         server.login(sender_email, app_password)
-        server.sendmail(sender_email, [SMS_RECIPIENT], message.as_string())
+        server.sendmail(sender_email, [EMAIL_RECIPIENT], message.as_string())
 
 
 def run_once(today: date, dry_run: bool = False) -> int:
     checkpoint = load_checkpoint()
     for message_text in reminder_messages(today):
-        reminder_key = f"{today.isoformat()}:{message_text}"
+        reminder_key = f"email:{today.isoformat()}:{message_text}"
         if checkpoint.get(reminder_key):
             continue
         print(message_text)
         if dry_run:
             continue
-        send_sms(message_text)
+        send_email(message_text)
         checkpoint[reminder_key] = now_ny().isoformat()
     if not dry_run:
         save_checkpoint(checkpoint)
@@ -86,8 +87,8 @@ def run_once(today: date, dry_run: bool = False) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Send Verizon discount reminder texts when due.")
-    parser.add_argument("--dry-run", action="store_true", help="Show due reminders without sending a text.")
+    parser = argparse.ArgumentParser(description="Send Verizon discount reminder emails when due.")
+    parser.add_argument("--dry-run", action="store_true", help="Show due reminders without sending an email.")
     parser.add_argument("--date", help="Use YYYY-MM-DD for a deterministic local test.")
     args = parser.parse_args()
     today = date.fromisoformat(args.date) if args.date else now_ny().date()

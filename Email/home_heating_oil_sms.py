@@ -20,10 +20,7 @@ from send_daily_email import resolve_mail_credentials  # noqa: E402
 
 CHECKPOINT = ROOT / "Email" / "home-heating-oil-sms-state.json"
 CAPACITY = 275.0
-SMS_RECIPIENT = "9146722393@vtext.com"
 EMAIL_RECIPIENT = os.environ.get("HOME_OIL_EMAIL_TO", "dglanville@gmail.com").strip()
-# The Verizon gateway is temporary. Set this earlier if it stops delivering sooner.
-SMS_END_DATE = date.fromisoformat(os.environ.get("HOME_OIL_SMS_END_DATE", "2027-03-31"))
 THRESHOLDS = ((12.5, "1/8"), (25.0, "1/4"), (50.0, "1/2"))
 
 
@@ -164,8 +161,6 @@ def run(today, dry_run=False, state_file=""):
                "Check the physical gauge before ordering oil.")
     print(message)
     channels = [("email", EMAIL_RECIPIENT)]
-    if today <= SMS_END_DATE:
-        channels.append(("text", SMS_RECIPIENT))
     for channel, recipient in channels:
         if not recipient or sent_entry.get(channel):
             continue

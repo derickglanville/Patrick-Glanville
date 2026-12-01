@@ -1,4 +1,4 @@
-"""Send Admin Notes reminders by early Gmail and, temporarily, due-day Verizon text."""
+"""Send Admin Notes reminders by Gmail before their due dates."""
 
 import argparse
 import json
@@ -20,10 +20,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 EMAIL_FOLDER = PROJECT_ROOT / "Email"
 SCRIPTS_FOLDER = PROJECT_ROOT / "Scripts"
 CHECKPOINT_PATH = EMAIL_FOLDER / "admin-notes-reminders-sms-state.json"
-SMS_RECIPIENT = "9146722393@vtext.com"
 EMAIL_RECIPIENT = os.environ.get("ADMIN_NOTES_REMINDER_EMAIL_TO", "dglanville@gmail.com").strip()
-# Set ADMIN_NOTES_SMS_END_DATE earlier if Verizon stops delivering texts sooner.
-SMS_END_DATE = date.fromisoformat(os.environ.get("ADMIN_NOTES_SMS_END_DATE", "2027-03-31"))
 NY_TZ = ZoneInfo("America/New_York") if ZoneInfo else datetime.now().astimezone().tzinfo
 
 sys.path.insert(0, str(SCRIPTS_FOLDER))
@@ -115,10 +112,6 @@ def send_mail(message_text: str, recipient: str, subject: str) -> None:
         server.sendmail(sender_email, [recipient], message.as_string())
 
 
-def send_sms(message_text: str) -> None:
-    send_mail(message_text, SMS_RECIPIENT, "3G Notes reminder")
-
-
 def send_email(message_text: str) -> None:
     send_mail(message_text, EMAIL_RECIPIENT, "Upcoming 3G Notes & Reminders")
 
@@ -143,9 +136,6 @@ def run_once(today: date, dry_run: bool = False, state_file: str = "") -> int:
     failures = []
     pending_email = [entry for entry in due_email_entries(entries, today)
                      if not checkpoint.get(reminder_key("email", entry))]
-    pending_sms = [entry for entry in due_today_entries(entries, today)
-                   if not checkpoint.get(reminder_key("sms", entry))
-                   and not checkpoint.get(f"{today.isoformat()}:{entry.get('id')}")]
     if pending_email:
         message = build_email(pending_email)
         print(message)
@@ -163,31 +153,14 @@ def run_once(today: date, dry_run: bool = False, state_file: str = "") -> int:
     else:
         print("No new early Gmail reminders are due today.")
 
-    if today >= SMS_END_DATE:
-        print(f"Verizon email-to-text is disabled from {SMS_END_DATE}; using Gmail only.")
-    elif pending_sms:
-        message = build_sms(pending_sms, today)
-        print(message)
-        if dry_run:
-            print("Dry run: due-day text was not sent.")
-        else:
-            try:
-                send_sms(message)
-                for entry in pending_sms:
-                    checkpoint[reminder_key("sms", entry)] = now_ny().isoformat()
-                save_checkpoint(checkpoint)
-                print(f"Due-day text submitted to {SMS_RECIPIENT}.")
-            except Exception as error:
-                failures.append(f"Due-day text failed: {error}")
-    else:
-        print("No new due-day text reminders are due today.")
+    print("Verizon email-to-text has ended; Gmail is the only reminder channel.")
     for failure in failures:
         print(failure, file=sys.stderr)
     return 1 if failures else 0
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Send early Gmail and due-day text reminders for Admin Notes & Reminders.")
+    parser = argparse.ArgumentParser(description="Send Gmail reminders for Admin Notes & Reminders.")
     parser.add_argument("--dry-run", action="store_true", help="Show reminders without sending anything.")
     parser.add_argument("--date", help="Use YYYY-MM-DD for a deterministic local test.")
     parser.add_argument("--state-file", help="Read a JSON state file instead of Firebase; intended for local verification.")

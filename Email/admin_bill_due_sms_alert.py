@@ -1,7 +1,8 @@
-"""Send one Verizon SMS reminder for unpaid Admin bills due today."""
+"""Send a Gmail reminder for unpaid Admin bills due today."""
 
 import argparse
 import json
+import os
 import smtplib
 import sys
 from datetime import date, datetime, time as clock_time
@@ -21,6 +22,7 @@ SCRIPTS_FOLDER = PROJECT_ROOT / "Scripts"
 POLICY_PATH = EMAIL_FOLDER / "email-automation.json"
 CHECKPOINT_PATH = EMAIL_FOLDER / "admin-bill-due-sms-state.json"
 PAID_STATUSES = {"paid", "fully paid", "deferred", "n/a"}
+EMAIL_RECIPIENT = os.environ.get("ADMIN_BILL_DUE_EMAIL_TO", "dglanville@gmail.com").strip()
 NY_TZ = ZoneInfo("America/New_York") if ZoneInfo else datetime.now().astimezone().tzinfo
 
 sys.path.insert(0, str(SCRIPTS_FOLDER))
@@ -37,10 +39,10 @@ def load_policy() -> Dict:
     try:
         settings = json.loads(POLICY_PATH.read_text(encoding="utf-8"))
     except (FileNotFoundError, json.JSONDecodeError) as error:
-        raise RuntimeError(f"Could not read SMS policy: {error}") from error
+        raise RuntimeError(f"Could not read reminder policy: {error}") from error
     policy = settings.get("adminDueDateSmsNotifier") or {}
     if not policy.get("enabled", False):
-        raise RuntimeError("Admin due-date SMS notifications are disabled by email-automation.json.")
+        raise RuntimeError("Admin due-date email notifications are disabled by email-automation.json.")
     return policy
 
 
@@ -118,10 +120,10 @@ def build_sms(bills: List[Dict]) -> str:
     return "\n".join(lines)
 
 
-def send_sms(message_text: str, recipient: str) -> None:
+def send_email(message_text: str, recipient: str) -> None:
     sender_email, app_password = resolve_mail_credentials()
     if not app_password:
-        raise RuntimeError("Gmail app password is not configured for SMS delivery.")
+        raise RuntimeError("Gmail app password is not configured for email delivery.")
     message = MIMEText(message_text, "plain", "utf-8")
     message["From"] = sender_email
     message["To"] = recipient
@@ -146,7 +148,7 @@ def run_once(
     policy = load_policy()
     checkpoint = load_checkpoint()
     if not force and not should_run(policy, checkpoint):
-        print("Admin SMS alert is not due yet or has already run today.")
+        print("Admin email alert is not due yet or has already run today.")
         return 0
 
     bills = collect_due_today_bills(policy)
@@ -158,24 +160,24 @@ def run_once(
         save_checkpoint(checkpoint)
 
     if not bills:
-        print("No unpaid Admin bills are due today. No SMS sent.")
+        print("No unpaid Admin bills are due today. No email sent.")
         return 0
 
     message_text = build_sms(bills)
     print(message_text)
     if dry_run:
-        print("Dry run: SMS was not sent.")
+        print("Dry run: email was not sent.")
         return 0
-    send_sms(message_text, str(policy["recipient"]))
+    send_email(message_text, EMAIL_RECIPIENT)
     if update_daily_checkpoint:
         checkpoint["last_sent_at"] = now_ny().isoformat()
         save_checkpoint(checkpoint)
-    print(f"SMS sent to {policy['recipient']}.")
+    print(f"Email sent to {EMAIL_RECIPIENT}.")
     return 0
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Send Admin unpaid bill due-date SMS alerts.")
+    parser = argparse.ArgumentParser(description="Send Admin unpaid bill due-date email alerts.")
     parser.add_argument("--run-if-due", action="store_true", help="Send only when 6:30 PM has passed and today has not been checked.")
     parser.add_argument("--send-now", action="store_true", help="Run the check immediately and record the daily checkpoint.")
     parser.add_argument(
@@ -183,7 +185,7 @@ def main() -> int:
         action="store_true",
         help="Run the condition immediately without changing the scheduled daily checkpoint.",
     )
-    parser.add_argument("--dry-run", action="store_true", help="Show the SMS without sending it.")
+    parser.add_argument("--dry-run", action="store_true", help="Show the email without sending it.")
     args = parser.parse_args()
     if args.send_now:
         return run_once(force=True, dry_run=args.dry_run)

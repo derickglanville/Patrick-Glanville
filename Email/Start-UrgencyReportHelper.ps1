@@ -160,11 +160,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw $Output }
         Write-JsonResponse -Response $Response -StatusCode 200 -Payload @{
           ok = $true
-          message = "Admin bill text check completed."
+          message = "Admin bill email check completed."
           output = $Output.Trim()
         }
       } catch {
-        Write-JsonResponse -Response $Response -StatusCode 500 -Payload @{ ok = $false; message = "Admin bill text check failed."; error = $_.Exception.Message }
+        Write-JsonResponse -Response $Response -StatusCode 500 -Payload @{ ok = $false; message = "Admin bill email check failed."; error = $_.Exception.Message }
       }
       continue
     }
@@ -177,10 +177,10 @@ try {
         Write-JsonResponse -Response $Response -StatusCode 200 -Payload @{
           ok = $true
           sendTime = $SendTime
-          message = "Admin bill text schedule updated for local computer time."
+          message = "Admin bill email schedule updated for local computer time."
         }
       } catch {
-        Write-JsonResponse -Response $Response -StatusCode 500 -Payload @{ ok = $false; message = "Admin bill text schedule was not updated."; error = $_.Exception.Message }
+        Write-JsonResponse -Response $Response -StatusCode 500 -Payload @{ ok = $false; message = "Admin bill email schedule was not updated."; error = $_.Exception.Message }
       }
       continue
     }

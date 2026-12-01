@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import smtplib
 import sys
 from datetime import date, datetime, timedelta
@@ -20,8 +21,7 @@ EMAIL_FOLDER = PROJECT_ROOT / "Email"
 SCRIPTS_FOLDER = PROJECT_ROOT / "Scripts"
 CHECKPOINT_PATH = EMAIL_FOLDER / "mom-ideerfit-refill-reminder-state.json"
 ADMIN_DOCUMENT_ID = "admin-glanville"
-# Verizon's email-to-text gateway delivers a single, non-sensitive reminder to Derick.
-SMS_RECIPIENT = "9146722393@vtext.com"
+EMAIL_RECIPIENT = os.environ.get("MOM_IDEERFIT_REMINDER_EMAIL_TO", "dglanville@gmail.com").strip()
 SMS_MESSAGE = "It is time to refill the IDeerFit refill tracker for mom."
 NY_TZ = ZoneInfo("America/New_York") if ZoneInfo else datetime.now().astimezone().tzinfo
 
@@ -74,17 +74,17 @@ def save_checkpoint(checkpoint: Dict) -> None:
     CHECKPOINT_PATH.write_text(json.dumps(checkpoint, indent=2), encoding="utf-8")
 
 
-def send_sms(message_text: str) -> None:
+def send_email(message_text: str) -> None:
     sender_email, app_password = resolve_mail_credentials()
     if not app_password:
         raise RuntimeError("Gmail app password is not configured for the local reminder sender.")
     message = MIMEText(message_text, "plain", "utf-8")
     message["From"] = sender_email
-    message["To"] = SMS_RECIPIENT
+    message["To"] = EMAIL_RECIPIENT
     message["Subject"] = "IDeerFit refill reminder"
     with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
         server.login(sender_email, app_password)
-        server.sendmail(sender_email, [SMS_RECIPIENT], message.as_string())
+        server.sendmail(sender_email, [EMAIL_RECIPIENT], message.as_string())
 
 
 def run_once(send_now: bool = False, dry_run: bool = False) -> int:
@@ -100,23 +100,23 @@ def run_once(send_now: bool = False, dry_run: bool = False) -> int:
         return 0
     checkpoint = load_checkpoint()
     refill_key = next_refill.isoformat()
-    if not send_now and checkpoint.get("last_sent_for_refill_date") == refill_key:
-        print(f"Reminder for {refill_key} was already sent. No duplicate text sent.")
+    if not send_now and checkpoint.get("last_email_for_refill_date") == refill_key:
+        print(f"Reminder for {refill_key} was already sent. No duplicate email sent.")
         return 0
     message_text = build_sms()
     if dry_run:
-        print(f"Dry run: text not sent. Would send to: {SMS_RECIPIENT}")
+        print(f"Dry run: email not sent. Would send to: {EMAIL_RECIPIENT}")
         print(message_text)
         return 0
-    send_sms(message_text)
-    checkpoint.update({"last_sent_for_refill_date": refill_key, "last_sent_at": now_ny().isoformat(), "last_message": message_text})
+    send_email(message_text)
+    checkpoint.update({"last_email_for_refill_date": refill_key, "last_sent_at": now_ny().isoformat(), "last_message": message_text})
     save_checkpoint(checkpoint)
-    print("Mom IDeerFit refill text sent to Derick.")
+    print("Mom IDeerFit refill email sent to Derick.")
     return 0
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Send Mom IDeerFit refill text one day before refill.")
+    parser = argparse.ArgumentParser(description="Send Mom IDeerFit refill email one day before refill.")
     parser.add_argument("--send-now", action="store_true", help="Send the text now for testing, regardless of the date.")
     parser.add_argument("--dry-run", action="store_true", help="Show the text without sending it or changing the checkpoint.")
     args = parser.parse_args()

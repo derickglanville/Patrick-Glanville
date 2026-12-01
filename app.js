@@ -14050,8 +14050,8 @@ function renderAdminBillSmsControls() {
   if (adminBillSmsContent) adminBillSmsContent.hidden = isCollapsed;
   if (toggleAdminBillSmsBtn) {
     toggleAdminBillSmsBtn.textContent = isCollapsed
-      ? "Show Admin bill text reminder"
-      : "Hide Admin bill text reminder";
+      ? "Show Admin bill email reminder"
+      : "Hide Admin bill email reminder";
     toggleAdminBillSmsBtn.setAttribute("aria-expanded", String(!isCollapsed));
   }
 
@@ -14070,22 +14070,22 @@ function renderAdminBillSmsControls() {
 async function loadAdminBillSmsSettings() {
   adminBillSmsHelperState.attempted = true;
   adminBillSmsHelperState.loading = true;
-  setAdminBillSmsStatus("Checking local SMS helper...");
+  setAdminBillSmsStatus("Checking local email helper...");
   try {
     const response = await fetch(`${URGENCY_REPORT_HELPER_URL}/admin-bill-sms-config`);
     const payload = await response.json();
-    if (!response.ok || !payload?.ok) throw new Error(payload?.message || "Local SMS helper is unavailable.");
+    if (!response.ok || !payload?.ok) throw new Error(payload?.message || "Local email helper is unavailable.");
     adminBillSmsHelperState.available = true;
     adminBillSmsHelperState.enabled = Boolean(payload.enabled);
     adminBillSmsHelperState.sendTime = payload.sendTime || ADMIN_BILL_SMS_DEFAULT_TIME;
     setAdminBillSmsStatus(payload.enabled
       ? `Scheduled daily at ${formatAdminBillSmsTime(adminBillSmsHelperState.sendTime)} (${payload.scheduleLabel || "local computer time"}).`
-      : "The local Admin bill text notifier is disabled.");
+      : "The local Admin bill email notifier is disabled.");
   } catch (error) {
-    console.warn("Admin bill SMS helper is unavailable.", error);
+    console.warn("Admin bill email helper is unavailable.", error);
     adminBillSmsHelperState.available = false;
     adminBillSmsHelperState.enabled = false;
-    setAdminBillSmsStatus("Available only on the computer running the local SMS helper.");
+    setAdminBillSmsStatus("Available only on the computer running the local email helper.");
   } finally {
     adminBillSmsHelperState.loading = false;
     if (isAdminClient()) renderAdminBillSmsControls();
@@ -14099,14 +14099,14 @@ async function sendAdminBillSmsManually() {
   try {
     const response = await fetch(`${URGENCY_REPORT_HELPER_URL}/run-admin-bill-sms-manual`, { method: "POST" });
     const payload = await response.json();
-    if (!response.ok || !payload?.ok) throw new Error(payload?.error || payload?.message || "The text check failed.");
-    const output = payload.output || "Admin bill text check completed.";
+    if (!response.ok || !payload?.ok) throw new Error(payload?.error || payload?.message || "The email check failed.");
+    const output = payload.output || "Admin bill email check completed.";
     setAdminBillSmsStatus(output.replace(/\s+/g, " "));
     alert(output);
   } catch (error) {
     console.error(error);
-    setAdminBillSmsStatus("The local SMS helper could not complete the text check.");
-    alert("The Admin bill text check is only available on the computer running the local SMS helper.");
+    setAdminBillSmsStatus("The local email helper could not complete the check.");
+    alert("The Admin bill email check is only available on the computer running the local helper.");
   } finally {
     renderAdminBillSmsControls();
   }
@@ -14117,7 +14117,7 @@ async function updateAdminBillSmsSchedule() {
   const previousTime = adminBillSmsHelperState.sendTime;
   const sendTime = adminBillSmsTime.value;
   adminBillSmsTime.disabled = true;
-  setAdminBillSmsStatus("Updating the local SMS schedule...");
+  setAdminBillSmsStatus("Updating the local email schedule...");
   try {
     const response = await fetch(`${URGENCY_REPORT_HELPER_URL}/set-admin-bill-sms-schedule`, {
       method: "POST",
@@ -14131,8 +14131,8 @@ async function updateAdminBillSmsSchedule() {
   } catch (error) {
     console.error(error);
     adminBillSmsHelperState.sendTime = previousTime;
-    setAdminBillSmsStatus("The SMS schedule was not updated. The local helper may not be running.");
-    alert("The SMS schedule could not be updated on this device.");
+    setAdminBillSmsStatus("The email schedule was not updated. The local helper may not be running.");
+    alert("The email schedule could not be updated on this device.");
   } finally {
     renderAdminBillSmsControls();
   }
