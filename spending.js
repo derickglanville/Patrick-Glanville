@@ -296,6 +296,11 @@ async function loadSpending(month) {
         const response = await fetch(`http://127.0.0.1:8765/spending?month=${encodeURIComponent(month)}`, { cache: "no-store" });
         payload = await response.json();
         if (!response.ok) throw new Error(payload.error || "Workbook could not be read");
+        // Older running helper processes return deductions only, without deposit/deduct fields.
+        if (!String(payload.source || "").includes("Wells Fargo activity") ||
+            (payload.transactions || []).some(row => !("deposit" in row) || !("deduct" in row))) {
+          payload = await spendingFirebaseMonth(month);
+        }
       } catch { payload = await spendingFirebaseMonth(month); }
     } else payload = await spendingFirebaseMonth(month);
     if (spendingMonth !== month || !spendingDialog?.open) return;
