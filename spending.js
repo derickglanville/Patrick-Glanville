@@ -94,8 +94,11 @@ async function spendingFirebaseMonth(month) {
   const years = JSON.parse(index.yearsJson || "[]");
   const rows = years.includes(year) ? await spendingYear(year) : [];
   return { month, updatedAt: index.updatedAt, transactions: rows
-    .filter(row => row.date?.startsWith(month) && row.deduct > 0)
-    .map(row => ({ date: row.date, description: row.description, amount: row.deduct, category: row.category, kind: row.kind })) };
+    .filter(row => row.date?.startsWith(month) && (row.deduct > 0 || row.deposit > 0))
+    .map(row => ({ date: row.date, description: row.description, amount: row.deduct || 0,
+      deduct: row.deduct, deposit: row.deposit,
+      category: row.kind === "other" && row.deposit > 0 && /ONLINE TRANSFER/i.test(row.description) ? "Own-account transfer" : row.category,
+      kind: row.deduct > 0 ? row.kind : "deposit" })) };
 }
 
 async function spendingFirebaseSearch(query) {
@@ -194,7 +197,8 @@ function renderSpending() {
   const remaining = goal ? goal - directTotal : null;
   const discretionary = categories.filter(row => ["Dining", "Shopping and home", "Utilities and subscriptions"].includes(row.name));
   const possibleCut = sum(discretionary.map(row => ({ amount: row.total * .1 })));
-  const filtered = spendingCategoryFilter === "All" ? spending : spending.filter(row => row.category === spendingCategoryFilter);
+  const activityCategories = [...new Set(rows.map(row => row.category))].sort();
+  const filtered = spendingCategoryFilter === "All" ? rows : rows.filter(row => row.category === spendingCategoryFilter);
   const recommendations = [
     categories[0] ? `Largest direct-spending category: ${categories[0].name} (${spendingMoney(categories[0].total)}). Review its largest transactions first.` : "No Wells Fargo direct-spending deductions were found for this month.",
     possibleCut > 0 ? `A 10% reduction across dining, shopping, and subscriptions would free about ${spendingMoney(possibleCut)} at this month’s pace. Check which purchases can realistically change.` : "Review recurring charges when this month has enough transactions to identify them.",
@@ -214,7 +218,7 @@ function renderSpending() {
     <div class="spending-two-col"><section class="spending-card"><h3>Where the direct spending went</h3>${categories.map(row => `<div class="spending-category" ${spendingTip(spendingCategoryTip(row.name, spending))}><span>${spendingEscape(row.name)} ⓘ</span><strong>${spendingMoney(row.total)}</strong><div class="spending-bar"><i style="width:${directTotal ? Math.max(2, row.total / directTotal * 100) : 0}%"></i></div></div>`).join("") || "No direct-spending transactions in this month."}</section>
     <section class="spending-card"><h3>Ways to reduce spending</h3><ul>${recommendations.map((item, index) => `<li ${spendingTip(recommendationTips[index])}>${spendingEscape(item)} ⓘ</li>`).join("")}</ul><label class="spending-target" ${spendingTip("Your editable monthly target for Wells Fargo direct spending only. It is stored in this browser and does not change your Admin bill budget or include credit-card purchases.")}>Monthly direct-spending target ⓘ <input id="spendingTarget" type="number" min="0" step="10" value="${goal || ""}" placeholder="Set a target"></label><p ${spendingTip(remaining == null ? "Enter a monthly direct-spending target to calculate the difference." : `${spendingMoney(goal)} target minus ${spendingMoney(directTotal)} direct spending = ${spendingMoney(remaining)} remaining. Negative means over target.`)}>${remaining == null ? "Set a target to see how much room remains this month." : remaining >= 0 ? `${spendingMoney(remaining)} remains under your target.` : `${spendingMoney(-remaining)} over your target.`}</p><a href="https://www.consumerfinance.gov/owning-a-home/prepare/assess-your-spending/" target="_blank" rel="noopener noreferrer">CFPB spending-tracker guidance ↗</a></section></div>
     ${spendingCardSection()}
-    <section class="spending-card"><div class="spending-section-head"><h3>Wells Fargo direct-spending transactions</h3><button type="button" id="openSpendingTransactions">Open full grid ↗</button></div><label>Category <select id="spendingCategoryFilter"><option>All</option>${categories.map(row => `<option ${spendingCategoryFilter === row.name ? "selected" : ""}>${spendingEscape(row.name)}</option>`).join("")}</select></label><div class="spending-table-wrap"><table><thead><tr><th>Date</th><th>Bank description</th><th>Category</th><th>Amount</th></tr></thead><tbody>${[...filtered].sort((a, b) => b.date.localeCompare(a.date)).map(row => `<tr><td>${spendingEscape(row.date)}</td><td>${spendingEscape(row.description)}</td><td>${spendingEscape(row.category)}</td><td>${spendingMoney(row.amount)}</td></tr>`).join("") || `<tr><td colspan="4">No transactions for this selection.</td></tr>`}</tbody></table></div></section>`;
+    <section class="spending-card"><div class="spending-section-head"><h3>Wells Fargo transactions</h3><button type="button" id="openSpendingTransactions">Open full grid ↗</button></div><label>Category <select id="spendingCategoryFilter"><option>All</option>${activityCategories.map(name => `<option ${spendingCategoryFilter === name ? "selected" : ""}>${spendingEscape(name)}</option>`).join("")}</select></label><div class="spending-table-wrap"><table><thead><tr><th>Date</th><th>Bank description</th><th>Category</th><th>Deposit</th><th>Deduct</th></tr></thead><tbody>${[...filtered].sort((a, b) => b.date.localeCompare(a.date)).map(row => `<tr><td>${spendingEscape(row.date)}</td><td>${spendingEscape(row.description)}</td><td>${spendingEscape(row.category)}</td><td>${row.deposit > 0 ? spendingMoney(row.deposit) : "—"}</td><td>${row.deduct > 0 ? spendingMoney(row.deduct) : "—"}</td></tr>`).join("") || `<tr><td colspan="5">No transactions for this selection. Refresh data if the workbook changed recently.</td></tr>`}</tbody></table></div></section>`;
   spendingBody.querySelector("#spendingPrevMonth").onclick = () => loadSpending(spendingShiftMonth(spendingMonth, -1));
   spendingBody.querySelector("#spendingNextMonth").onclick = () => loadSpending(spendingShiftMonth(spendingMonth, 1));
   spendingBody.querySelector("#spendingMonth").onchange = event => loadSpending(event.target.value);
@@ -229,12 +233,12 @@ function renderSpending() {
 
 function renderSpendingTransactions() {
   if (!spendingTransactionsBody) return;
-  const all = (spendingPayload?.transactions || []).filter(row => row.kind === "spending");
+  const all = spendingPayload?.transactions || [];
   const categories = [...new Set(all.map(row => row.category))].sort();
   const rows = all.filter(row => (spendingPopupCategory === "All" || row.category === spendingPopupCategory) &&
     (!spendingPopupSearch || `${row.date} ${row.description} ${row.category}`.toLowerCase().includes(spendingPopupSearch.toLowerCase())))
     .sort((a, b) => b.date.localeCompare(a.date));
-  spendingTransactionsBody.innerHTML = `<div class="spending-popup-controls"><label>Search <input id="spendingPopupSearch" type="search" placeholder="Merchant or description" value="${spendingEscape(spendingPopupSearch)}"></label><label>Category <select id="spendingPopupCategory"><option>All</option>${categories.map(category => `<option ${category === spendingPopupCategory ? "selected" : ""}>${spendingEscape(category)}</option>`).join("")}</select></label></div><p>${spendingEscape(spendingMonth)} · ${rows.length} transactions · ${spendingMoney(rows.reduce((sum, row) => sum + row.amount, 0))} shown</p><div class="spending-popup-table spending-table-wrap"><table><thead><tr><th>Date</th><th>Bank description</th><th>Category</th><th>Amount</th></tr></thead><tbody>${rows.map(row => `<tr><td>${spendingEscape(row.date)}</td><td>${spendingEscape(row.description)}</td><td>${spendingEscape(row.category)}</td><td>${spendingMoney(row.amount)}</td></tr>`).join("") || `<tr><td colspan="4">No matching transactions.</td></tr>`}</tbody></table></div>`;
+  spendingTransactionsBody.innerHTML = `<div class="spending-popup-controls"><label>Search <input id="spendingPopupSearch" type="search" placeholder="Merchant or description" value="${spendingEscape(spendingPopupSearch)}"></label><label>Category <select id="spendingPopupCategory"><option>All</option>${categories.map(category => `<option ${category === spendingPopupCategory ? "selected" : ""}>${spendingEscape(category)}</option>`).join("")}</select></label></div><p>${spendingEscape(spendingMonth)} · ${rows.length} transactions · ${spendingMoney(rows.reduce((sum, row) => sum + (row.deduct || 0), 0))} deducted · ${spendingMoney(rows.reduce((sum, row) => sum + (row.deposit || 0), 0))} deposited</p><div class="spending-popup-table spending-table-wrap"><table><thead><tr><th>Date</th><th>Bank description</th><th>Category</th><th>Deposit</th><th>Deduct</th></tr></thead><tbody>${rows.map(row => `<tr><td>${spendingEscape(row.date)}</td><td>${spendingEscape(row.description)}</td><td>${spendingEscape(row.category)}</td><td>${row.deposit > 0 ? spendingMoney(row.deposit) : "—"}</td><td>${row.deduct > 0 ? spendingMoney(row.deduct) : "—"}</td></tr>`).join("") || `<tr><td colspan="5">No matching transactions.</td></tr>`}</tbody></table></div>`;
   spendingTransactionsBody.querySelector("#spendingPopupSearch").oninput = event => { const start = event.target.selectionStart; spendingPopupSearch = event.target.value; renderSpendingTransactions(); const input = spendingTransactionsBody.querySelector("#spendingPopupSearch"); input.focus(); input.setSelectionRange(start, start); };
   spendingTransactionsBody.querySelector("#spendingPopupCategory").onchange = event => { spendingPopupCategory = event.target.value; renderSpendingTransactions(); };
 }
@@ -305,6 +309,8 @@ async function loadSpending(month) {
 
 document.querySelector("#adminSpendingBtn")?.addEventListener("click", () => {
   if (!isAdminClient() || !spendingDialog) return;
+  spendingIndexPromise = null;
+  spendingYearCache.clear();
   const now = new Date();
   const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   spendingDialog.showModal();

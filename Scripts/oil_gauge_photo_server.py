@@ -59,11 +59,19 @@ def spending_data(month):
                 continue
             period = date.strftime("%Y-%m")
             months.add(period)
-            if period != month or not isinstance(deduct, (int, float)) or deduct <= 0:
+            if period != month or not description:
                 continue
-            category, kind = spending_category(str(description or ""))
-            transactions.append({"date": date.strftime("%Y-%m-%d"), "description": str(description or "")[:140], "amount": round(float(deduct), 2), "category": category, "kind": kind})
-        return {"month": month, "months": sorted(months, reverse=True), "transactions": transactions, "source": "Budget-New.xlsx · Wells Fargo deductions", "updatedAt": datetime.fromtimestamp(SPENDING_WORKBOOK.stat().st_mtime).isoformat(timespec="minutes")}
+            has_deduct = isinstance(deduct, (int, float)) and deduct > 0
+            has_deposit = isinstance(deposit, (int, float)) and deposit > 0
+            if not has_deduct and not has_deposit:
+                continue
+            category, kind = spending_category(str(description)) if has_deduct else ("Own-account transfer" if "ONLINE TRANSFER" in str(description).upper() else "Deposit / other", "deposit")
+            transactions.append({"date": date.strftime("%Y-%m-%d"), "description": str(description)[:140],
+                                 "deposit": round(float(deposit), 2) if has_deposit else None,
+                                 "deduct": round(float(deduct), 2) if has_deduct else None,
+                                 "amount": round(float(deduct), 2) if has_deduct else 0,
+                                 "category": category, "kind": kind})
+        return {"month": month, "months": sorted(months, reverse=True), "transactions": transactions, "source": "Budget-New.xlsx · Wells Fargo activity", "updatedAt": datetime.fromtimestamp(SPENDING_WORKBOOK.stat().st_mtime).isoformat(timespec="minutes")}
     finally:
         workbook.close()
 
