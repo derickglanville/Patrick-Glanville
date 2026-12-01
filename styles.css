@@ -4993,14 +4993,15 @@ body[data-device-layout="compact"] .budget-panel-popout .budget-bill-list-simple
 .gather-notes-table { width: 100%; min-width: 820px; border-collapse: collapse; table-layout: fixed; font-size: .74rem; }
 .gather-notes-table th { position: sticky; top: 0; z-index: 1; background: #e9f1e7; color: #28513b; text-align: left; font-size: .7rem; font-weight: 800; }
 .gather-notes-table th, .gather-notes-table td { border: 1px solid #cbdacb; padding: 6px 8px; height: 33px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gather-notes-table th:nth-child(1) { width: 22%; }.gather-notes-table th:nth-child(2), .gather-notes-table th:nth-child(3) { width: 9%; }
+.gather-notes-table th:nth-child(1) { width: 20%; }.gather-notes-table th:nth-child(2) { width: 9%; }.gather-notes-table th:nth-child(3) { width: 15%; }
 .gather-notes-table th:nth-child(4) { width: 11%; }.gather-notes-table th:nth-child(5) { width: 8%; }
-.gather-notes-table th:nth-child(6) { width: 13%; }.gather-notes-table th:nth-child(7) { width: 28%; }
+.gather-notes-table th:nth-child(6) { width: 11%; }.gather-notes-table th:nth-child(7) { width: 26%; }
 .gather-notes-table tbody tr:nth-child(even) { background: #f8faf7; }
 .gather-notes-table tbody tr:hover { background: #f0f6ec; cursor: pointer; }
 .gather-notes-table tbody tr.selected { background: #dcefd7; box-shadow: inset 3px 0 #397356; }
 .gather-notes-table .gather-notes-due-cell { color: #306348; font-weight: 700; }
 .gather-notes-table .gather-notes-inline { width: 100%; min-width: 0; padding: 3px 4px; border: 1px solid #b6cbb6; border-radius: 4px; background: #fff; color: #183e2b; font: inherit; }
+.gather-notes-table .gather-notes-inline-due { padding: 2px 1px; font-size: .68rem; font-weight: 700; color: #306348; cursor: pointer; }
 .gather-notes-table .gather-notes-inline:focus { outline: 2px solid #397356; outline-offset: 1px; }
 #adminNotesRemindersDialog .gather-notes-open { display: block; width: 100%; min-height: 0; padding: 0; background: transparent; color: #183f32; border: 0; border-radius: 0; text-align: left; font-size: inherit; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gather-notes-empty { padding: 18px 12px; color: #738575; line-height: 1.4; }
