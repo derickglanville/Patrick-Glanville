@@ -6273,6 +6273,26 @@ body[data-device-layout="tablet"] #budgetPanel .budget-bill-list-admin .budget-b
     left: 0;
     width: 100%;
   }
+  #budgetPanel:not(.budget-panel-compact-view):not(.budget-panel-admin-mini):not(.is-admin-tablet-grid) .budget-bill-total-row .budget-bill-total-cell {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding-inline: 1px;
+    font-size: .7rem;
+    line-height: 1.1;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+  }
+  #budgetPanel:not(.budget-panel-compact-view):not(.budget-panel-admin-mini):not(.is-admin-tablet-grid) .budget-bill-total-row .budget-bill-total-cell.bill-col-interest-paid,
+  #budgetPanel:not(.budget-panel-compact-view):not(.budget-panel-admin-mini):not(.is-admin-tablet-grid) .budget-bill-total-row .budget-bill-total-cell.bill-col-principal-paid,
+  #budgetPanel:not(.budget-panel-compact-view):not(.budget-panel-admin-mini):not(.is-admin-tablet-grid) .budget-bill-total-row .budget-bill-total-cell.bill-col-recommended,
+  #budgetPanel:not(.budget-panel-compact-view):not(.budget-panel-admin-mini):not(.is-admin-tablet-grid) .budget-bill-total-row .budget-bill-total-cell.bill-col-paid-amt {
+    width: auto;
+    max-width: calc(100% - 2px);
+  }
 }
 .bill-special-note-controls { display: flex; gap: 3px; min-width: 0; }
 .bill-special-note-controls .bill-special-note { flex: 1 1 auto; }

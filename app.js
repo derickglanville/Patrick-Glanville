@@ -430,7 +430,7 @@ const VERIZON_LINE_ADDITION_HISTORY = [
   { person: "Georgette", added: "April 2026", firstStatement: "April", firstCharge: 85.29, latestPdfCharge: 74.81, contributionStatus: "Contributes monthly", effect: "New plan and device added in April." },
   { person: "Patrick", added: "June 2026", firstStatement: "July", firstCharge: 49.88, latestPdfCharge: -1.99, contributionStatus: "Contributes monthly", effect: "First appears on the July statement. September is temporarily negative because of plan-change credits, not a stable normal charge." }
 ];
-const BILL_BALANCE_HISTORY_START_MONTH = "2026-07";
+const BILL_BALANCE_HISTORY_START_MONTH = "2021-06";
 const taskGroupOrder = [
   "Priority To-Do List",
   "Daily Project Manager",
@@ -4259,6 +4259,18 @@ function sanitizeFutureMonthlyBudgetEntry(entry, seed = getSeedData()) {
 function normalizeMonthlyBudgetEntry(entry, fallbackMonth = "", seed = getSeedData()) {
   const month = String(entry?.month || fallbackMonth || "").trim();
   if (!month) return null;
+  if (entry?.historicalImport === "Budget-New.xlsx/Budget") {
+    return {
+      month,
+      historicalImport: entry.historicalImport,
+      monthlyBudgetFund: normalizeMoney(entry.monthlyBudgetFund),
+      monthlyCashUsed: normalizeMoney(entry.monthlyCashUsed),
+      bills: dedupeBudgetBills((entry.bills || []).map(normalizeBill)),
+      copiedForwardFrom: "",
+      deletedBillKeys: [],
+      deletedBillNames: []
+    };
+  }
   const zeroAmounts = isBeforeBudgetTrackingStart(month);
   const fallback = buildDefaultMonthlyBudget(month, seed);
   const storedDeletedBillKeys = Array.isArray(entry?.deletedBillKeys)
@@ -4589,6 +4601,7 @@ function syncCurrentBudgetMonth(saveSnapshot = true) {
   const existingMonthEntry = state.monthlyBudgets[month] || {};
   state.monthlyBudgets[month] = normalizeMonthlyBudgetEntry({
     month,
+    historicalImport: existingMonthEntry.historicalImport || "",
     monthlyBudgetFund: state.monthlyBudgetFund,
     monthlyCashUsed: existingMonthEntry.monthlyCashUsed,
     bills: state.bills,
@@ -6225,6 +6238,9 @@ function buildFirebaseSavePayload(updatedAt, sourceState = state) {
 
   const archiveVersion = `${updatedAt}:${DEVICE_SESSION_ID}`;
   const compactState = structuredClone(fullState);
+  compactState.monthlyBudgets = Object.fromEntries(
+    Object.entries(compactState.monthlyBudgets || {}).filter(([, entry]) => entry?.historicalImport !== "Budget-New.xlsx/Budget")
+  );
   const archiveManifest = {};
   const archiveDocuments = [];
   FIREBASE_ARCHIVE_FIELDS.forEach(field => {
@@ -6352,6 +6368,26 @@ async function hydrateFirebaseArchivedState(data, stateId) {
       throw new Error(`Firebase ${field} archive count does not match; no local data was replaced.`);
     }
     hydratedState[field] = values;
+  }
+  if (stateId === ADMIN_SUPABASE_STATE_ID) {
+    const manifestRef = supabaseClient.doc(supabaseClient.db, SUPABASE_TABLE, stateId, "budget_history", "manifest");
+    const manifestSnapshot = await supabaseClient.getDoc(manifestRef);
+    if (manifestSnapshot.exists()) {
+      const manifest = manifestSnapshot.data() || {};
+      if (!Array.isArray(manifest.years) || !manifest.version) {
+        throw new Error("Admin budget history manifest is invalid; local data was preserved.");
+      }
+      const historyParts = await Promise.all(manifest.years.map(async year => {
+        const ref = supabaseClient.doc(supabaseClient.db, SUPABASE_TABLE, stateId, "budget_history", String(year));
+        const snapshot = await supabaseClient.getDoc(ref);
+        const part = snapshot.exists() ? snapshot.data() : null;
+        if (!part || part.version !== manifest.version || !part.months) {
+          throw new Error("Admin budget history is incomplete; local data was preserved.");
+        }
+        return part.months;
+      }));
+      hydratedState.monthlyBudgets = { ...hydratedState.monthlyBudgets, ...Object.assign({}, ...historyParts) };
+    }
   }
   return hydratedState;
 }
