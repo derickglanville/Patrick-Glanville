@@ -6242,6 +6242,38 @@ body[data-device-layout="tablet"] #budgetPanel .budget-bill-list-admin .budget-b
 }
 #budgetPanel .budget-bill-item:not(.budget-bill-item-simple) .bill-col-special-note { min-width: 0; }
 #budgetPanel .budget-bill-item:not(.budget-bill-item-simple) .bill-special-note { width: 100%; min-width: 0; }
+/* Fit more of the full Admin sheet on desktop while keeping every field editable. */
+@media (min-width: 1200px) {
+  #budgetPanel:not(.budget-panel-compact-view):not(.budget-panel-admin-mini):not(.is-admin-tablet-grid) .budget-bill-list-header:not(.is-simple),
+  #budgetPanel:not(.budget-panel-compact-view):not(.budget-panel-admin-mini):not(.is-admin-tablet-grid) .budget-bill-item:not(.budget-bill-item-simple),
+  #budgetPanel:not(.budget-panel-compact-view):not(.budget-panel-admin-mini):not(.is-admin-tablet-grid) .budget-bill-total-row {
+    grid-template-columns:
+      22px minmax(120px, 1fr) minmax(70px, .55fr) 42px
+      minmax(70px, .4fr) minmax(70px, .38fr)
+      minmax(78px, .42fr) minmax(78px, .4fr) minmax(68px, .4fr)
+      minmax(68px, .42fr) minmax(52px, .36fr)
+      minmax(78px, .38fr) minmax(68px, .36fr)
+      minmax(78px, .42fr) minmax(68px, .4fr)
+      minmax(80px, .58fr) minmax(112px, .82fr) minmax(112px, .82fr)
+      minmax(58px, .38fr) minmax(104px, .68fr) minmax(104px, .68fr)
+      48px 54px minmax(112px, .9fr) minmax(120px, .9fr)
+      62px minmax(128px, 1fr);
+  }
+  #budgetPanel:not(.budget-panel-compact-view):not(.budget-panel-admin-mini):not(.is-admin-tablet-grid) .budget-bill-list-header:not(.is-simple) {
+    font-size: .68rem;
+    letter-spacing: .02em;
+  }
+  #budgetPanel:not(.budget-panel-compact-view):not(.budget-panel-admin-mini):not(.is-admin-tablet-grid) .budget-bill-item:not(.budget-bill-item-simple) input,
+  #budgetPanel:not(.budget-panel-compact-view):not(.budget-panel-admin-mini):not(.is-admin-tablet-grid) .budget-bill-item:not(.budget-bill-item-simple) select,
+  #budgetPanel:not(.budget-panel-compact-view):not(.budget-panel-admin-mini):not(.is-admin-tablet-grid) .budget-bill-item:not(.budget-bill-item-simple) textarea {
+    min-width: 0;
+    font-size: .8rem;
+  }
+  #budgetPanel:not(.budget-panel-compact-view):not(.budget-panel-admin-mini):not(.is-admin-tablet-grid) .budget-bill-list-header:not(.is-simple) .all-bill-history-launch {
+    left: 0;
+    width: 100%;
+  }
+}
 .bill-special-note-controls { display: flex; gap: 3px; min-width: 0; }
 .bill-special-note-controls .bill-special-note { flex: 1 1 auto; }
 .bill-special-note-popout { flex: 0 0 27px; padding: 2px 4px; font-size: 1rem; line-height: 1; }
