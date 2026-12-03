@@ -164,6 +164,9 @@ def prepare():
                     "status": "Paid" if paid else "Unpaid",
                     "statusTracksPaidDate": True,
                     "notes": "",
+                    "hidden": month < "2026-07" and name.lower() in {
+                        "youtube tv", "fios internet", "verizon cellphone", "bj's", "bj's club", "third federal"
+                    },
                 }
             months[month] = {"month": month, "historicalImport": "Budget-New.xlsx/Budget", "monthlyBudgetFund": 5000 if month < "2026-06" else 0, "monthlyCashUsed": 0, "bills": list(bills.values())}
         month = prior_month(month)
