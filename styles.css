@@ -5092,6 +5092,13 @@ body[data-device-layout="compact"] .budget-panel-popout .budget-bill-list-simple
 .all-bill-july-changes .down { color: #14623b; }
 .all-bill-july-changes .up { color: #a74426; }
 .all-bill-monthly-change { margin: 0 0 10px; padding: 10px 12px; border: 1px solid #9bbdd5; border-radius: 9px; background: #edf6fc; color: #173c56; }
+.all-bill-monthly-change summary { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 12px; cursor: pointer; list-style: none; }
+.all-bill-monthly-change summary::-webkit-details-marker { display: none; }
+.all-bill-monthly-change summary strong { font-size: 1rem; }
+.all-bill-monthly-change-toggle { margin-left: auto; border: 1px solid #7ca7c5; border-radius: 6px; padding: 3px 8px; background: #fff; color: #14547d; font-weight: 700; }
+.all-bill-monthly-change-toggle::after { content: " ▾"; }
+.all-bill-monthly-change[open] .all-bill-monthly-change-toggle::after { content: " ▴"; }
+.all-bill-monthly-change-content { padding-top: 10px; }
 .all-bill-monthly-change h3, .all-bill-monthly-change h4 { margin: 0 0 5px; }
 .all-bill-monthly-change p { margin: 0 0 7px; }
 .all-bill-monthly-change-lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

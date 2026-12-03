@@ -9332,12 +9332,14 @@ function buildAllBillMonthlyChangeExplanation() {
   const billList = (items, direction) => items.length
     ? `<ul>${items.map(item => `<li><button type="button" data-monthly-change-key="${escapeAttribute(item.chartKey)}">${escapeHtml(item.name)}</button><strong>${direction === "up" ? "+" : "−"}${escapeHtml(formatCurrency(Math.abs(item.current - item.previous)))}</strong></li>`).join("")}</ul>`
     : `<p>No comparable bill balances ${direction === "up" ? "rose" : "fell"}.</p>`;
-  return `<section class="all-bill-monthly-change" aria-label="Month-to-month balance explanation">
-    <h3>What changed in ${escapeHtml(formatBudgetMonthLabel(month))}?</h3>
-    <p>Balances fell ${escapeHtml(formatCurrency(decreased))} across ${falling.length} bills and rose ${escapeHtml(formatCurrency(increased))} across ${rising.length} bills. Net balance ${progress.change >= 0 ? "reduction" : "increase"}: <strong>${escapeHtml(formatCurrency(Math.abs(progress.change)))}</strong>.${priorProgress.available ? ` In ${escapeHtml(formatBudgetMonthLabel(progress.priorMonth))}, the net ${priorProgress.change >= 0 ? "reduction" : "increase"} was ${escapeHtml(formatCurrency(Math.abs(priorProgress.change)))}.` : ""}</p>
-    <div class="all-bill-monthly-change-lists"><div><h4>Balances that rose</h4>${billList(rising, "up")}</div><div><h4>Balances that fell</h4>${billList(falling, "down")}</div></div>
-    <small>Tap a bill to open its actual-balance chart. These are saved balance changes, not a transaction breakdown: a rise can reflect purchases, interest, fees, transfers, or corrections. Third Federal and Yorktown Taxes are excluded${excludeGreenSky ? ", as is Green Sky" : ""}; only bills in both months are compared.</small>
-  </section>`;
+  return `<details class="all-bill-monthly-change" aria-label="Month-to-month balance explanation">
+    <summary><strong>What changed in ${escapeHtml(formatBudgetMonthLabel(month))}?</strong><span>Net ${progress.change >= 0 ? "reduction" : "increase"} ${escapeHtml(formatCurrency(Math.abs(progress.change)))} · ${falling.length} fell · ${rising.length} rose</span><span class="all-bill-monthly-change-toggle">Details</span></summary>
+    <div class="all-bill-monthly-change-content">
+      <p>Balances fell ${escapeHtml(formatCurrency(decreased))} across ${falling.length} bills and rose ${escapeHtml(formatCurrency(increased))} across ${rising.length} bills. Net balance ${progress.change >= 0 ? "reduction" : "increase"}: <strong>${escapeHtml(formatCurrency(Math.abs(progress.change)))}</strong>.${priorProgress.available ? ` In ${escapeHtml(formatBudgetMonthLabel(progress.priorMonth))}, the net ${priorProgress.change >= 0 ? "reduction" : "increase"} was ${escapeHtml(formatCurrency(Math.abs(priorProgress.change)))}.` : ""}</p>
+      <div class="all-bill-monthly-change-lists"><div><h4>Balances that rose</h4>${billList(rising, "up")}</div><div><h4>Balances that fell</h4>${billList(falling, "down")}</div></div>
+      <small>Tap a bill to open its actual-balance chart. These are saved balance changes, not a transaction breakdown: a rise can reflect purchases, interest, fees, transfers, or corrections. Third Federal and Yorktown Taxes are excluded${excludeGreenSky ? ", as is Green Sky" : ""}; only bills in both months are compared.</small>
+    </div>
+  </details>`;
 }
 
 function buildAllBillJulyProgressBanner() {
