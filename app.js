@@ -2283,8 +2283,8 @@ const BILL_COLUMN_SUM_CONFIG = {
     getValue: bill => estimateBillPaymentAllocation(bill).interestPaid + getBillInterestDisplay(bill).expected
   },
   "bill-col-principal-paid": {
-    label: "Principal paid",
-    getValue: bill => estimateBillPaymentAllocation(bill).principalPaid
+    label: "Principal paid or expected",
+    getValue: bill => estimateBillPaymentAllocation(bill).principalPaid + getBillPrincipalDisplay(bill).expected
   },
   "bill-col-prev-bal": {
     label: "Previous balance",
@@ -2329,7 +2329,7 @@ const BILL_HEADER_TOOLTIPS = {
   "Type": "Bill category used for planning and payoff rules.",
   "APR": "Annual percentage rate. It is used to estimate monthly interest and the payoff date.",
   "Interest Paid": "Recorded payments show their estimated interest portion. A tilde (~) marks expected interest for an unpaid bill if its scheduled due amount is paid, based on balance × APR ÷ 12 and capped at the due amount. The total combines paid and expected interest and has a tilde whenever it includes an estimate. These are not bank-reported interest charges.",
-  "Principal Paid": "Recorded Paid Amt minus its estimated interest portion. No payment means $0 principal paid. This is a planning estimate, not a bank-reported principal amount. Click to view the column total.",
+  "Principal Paid": "Recorded Paid Amt minus its estimated interest portion. A tilde (~) marks expected principal if an unpaid bill's scheduled Due Amt is paid: Due Amt minus expected interest. The total combines recorded and expected principal and has a tilde when it includes estimates. These are planning estimates, not bank-reported principal amounts.",
   "Prev Bal": "Balance carried into the selected month from the prior month’s closing balance. Click to view the column total.",
   "Current Bal": "Current recorded balance for the selected month. Click to view the column total.",
   "Proposed": "Optional one-time cash reduction. Turn on Preview Proposed Reductions, then select an amount to temporarily subtract it from Current Bal and recalculate the grid. The saved actual balance is never changed.",
@@ -4968,6 +4968,20 @@ function getBillInterestDisplay(bill) {
       ? `Estimated interest allocated to the recorded payment: ${formatCurrency(interestPaid)}. Expected interest on the scheduled due amount: ${formatCurrency(expected)}. This is not a bank-reported charge.`
       : `No payment recorded: interest paid is $0.00. Expected interest if the scheduled due amount is paid: ${formatCurrency(expected)}. Estimated from saved balance × APR ÷ 12, capped at the due amount; not a bank-reported charge.`,
     expected: hasPayment ? 0 : expected,
+    isExpected: !hasPayment && expected > 0
+  };
+}
+
+function getBillPrincipalDisplay(bill) {
+  const { principalPaid } = estimateBillPaymentAllocation(bill);
+  const hasPayment = normalizeMoney(bill?.paidAmount) > 0;
+  const expected = hasPayment ? 0 : Math.max(0, getEffectiveBillAmount(bill) - getBillInterestDisplay(bill).expected);
+  return {
+    value: hasPayment || !expected ? formatCurrency(principalPaid) : `~${formatCurrency(expected)}`,
+    title: hasPayment
+      ? `Estimated principal allocated to the recorded payment: ${formatCurrency(principalPaid)}. Paid Amt minus estimated interest; not a bank-reported principal amount.`
+      : `No payment recorded: principal paid is $0.00. Expected principal if the scheduled Due Amt is paid: ${formatCurrency(getEffectiveBillAmount(bill))} due minus ${formatCurrency(getBillInterestDisplay(bill).expected)} expected interest = ${formatCurrency(expected)}.`,
+    expected,
     isExpected: !hasPayment && expected > 0
   };
 }
@@ -7872,6 +7886,7 @@ function renderBills() {
       acc.interestPaid += interestPaid;
       acc.expectedInterest += getBillInterestDisplay(bill).expected;
       acc.principalPaid += principalPaid;
+      acc.expectedPrincipal += getBillPrincipalDisplay(bill).expected;
       acc.previousBalance += getEffectiveBillPreviousBalance(bill);
       acc.currentBalance += getEffectiveBillCurrentBalance(bill);
       acc.proposed += normalizeMoney(bill.proposedAmount);
@@ -7886,6 +7901,7 @@ function renderBills() {
       interestPaid: 0,
       expectedInterest: 0,
       principalPaid: 0,
+      expectedPrincipal: 0,
       previousBalance: 0,
       currentBalance: 0,
       proposed: 0,
@@ -7910,7 +7926,7 @@ function renderBills() {
       <div class="budget-bill-total-cell bill-col-type">-</div>
       <div class="budget-bill-total-cell bill-col-apr">-</div>
       <div class="budget-bill-total-cell bill-col-interest-paid" title="Estimated interest allocated to recorded payments: ${escapeAttribute(formatCurrency(totals.interestPaid))}. Expected interest on unpaid scheduled amounts: ${escapeAttribute(formatCurrency(totals.expectedInterest))}. Combined total: ${escapeAttribute(formatCurrency(totals.interestPaid + totals.expectedInterest))}. A tilde means this total includes expected amounts; these are not bank-reported charges.">${totals.expectedInterest > 0 ? "~" : ""}${escapeHtml(formatCurrency(totals.interestPaid + totals.expectedInterest))}</div>
-      <div class="budget-bill-total-cell bill-col-principal-paid" title="Recorded Paid Amt minus estimated interest allocated to those payments">${escapeHtml(formatCurrency(totals.principalPaid))}</div>
+      <div class="budget-bill-total-cell bill-col-principal-paid" title="Estimated principal allocated to recorded payments: ${escapeAttribute(formatCurrency(totals.principalPaid))}. Expected principal on unpaid scheduled amounts: ${escapeAttribute(formatCurrency(totals.expectedPrincipal))}. Combined total: ${escapeAttribute(formatCurrency(totals.principalPaid + totals.expectedPrincipal))}. A tilde means this total includes expected amounts; these are not bank-reported figures.">${totals.expectedPrincipal > 0 ? "~" : ""}${escapeHtml(formatCurrency(totals.principalPaid + totals.expectedPrincipal))}</div>
       <div class="budget-bill-total-cell bill-col-prev-bal">${escapeHtml(formatCurrency(totals.previousBalance))}</div>
       <div class="budget-bill-total-cell bill-col-current-bal">${escapeHtml(formatSignedCurrency(totals.currentBalance))}</div>
       <div class="budget-bill-total-cell bill-col-proposed">${isAdminProposedPreviewActive() ? escapeHtml(formatCurrency(totals.proposed)) : "—"}</div>
@@ -7949,8 +7965,8 @@ function renderBills() {
     const effectivePreviousBalance = getEffectiveBillPreviousBalance(bill);
     const effectiveCurrentBalance = getEffectiveBillCurrentBalance(bill);
     const creditLineTooltip = getCreditLineAvailabilityTooltip(bill.creditLimit, effectiveCurrentBalance, isAdminProposedPreviewActive() && normalizeMoney(bill.proposedAmount) > 0);
-    const { interestPaid, principalPaid } = estimateBillPaymentAllocation(bill);
     const interestDisplay = getBillInterestDisplay(bill);
+    const principalDisplay = getBillPrincipalDisplay(bill);
     const estimatedMonthlyInterest = calculateMonthlyInterestPortion(getEffectiveBillInterestBalance(bill), bill.apr);
     const interestPriority = getAdminInterestPriority(bill, estimatedMonthlyInterest, recommendedPayment);
     const balanceDiff = effectiveCurrentBalance - effectivePreviousBalance;
@@ -7986,9 +8002,9 @@ function renderBills() {
         <span>Interest paid</span>
         <input class="bill-interest-paid${interestDisplay.isExpected ? " is-expected-interest" : ""}" type="text" value="${escapeAttribute(interestDisplay.value)}" aria-label="${interestDisplay.isExpected ? "Expected interest if scheduled amount is paid" : "Interest paid"}" title="${escapeAttribute(interestDisplay.title)}" readonly>
       </label>
-      <label class="budget-bill-field bill-col-principal-paid" title="Recorded Paid Amt minus its estimated interest portion; zero until a payment is recorded.">
+      <label class="budget-bill-field bill-col-principal-paid">
         <span>Principal paid</span>
-        <input class="bill-principal-paid" type="text" value="${escapeAttribute(formatCurrency(principalPaid))}" aria-label="Principal paid" readonly>
+        <input class="bill-principal-paid" type="text" value="${escapeAttribute(principalDisplay.value)}" aria-label="${principalDisplay.isExpected ? "Expected principal if scheduled amount is paid" : "Principal paid"}" title="${escapeAttribute(principalDisplay.title)}" readonly>
       </label>
       <label class="budget-bill-field bill-col-prev-bal">
         <span>Previous balance</span>
@@ -8221,7 +8237,7 @@ function renderBills() {
     billListHeader.setAttribute("aria-hidden", usesSimpleBills ? "true" : "false");
     billListHeader.innerHTML = usesSimpleBills
       ? "<span class=\"budget-bill-selector-header\"></span><span>Bill</span><span>Prev Bal</span><span>Current Bal</span><span>Amount</span><span>Due</span><span>Date Paid</span><span>Status</span><span>Notes</span><span>Actions</span>"
-      : "<span class=\"budget-bill-selector-header bill-col-selector\"></span><span class=\"bill-col bill-col-name\">Bill</span><span class=\"bill-col bill-col-type\">Type</span><span class=\"bill-col bill-col-apr\">APR</span><span class=\"bill-col bill-col-interest-paid is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum paid and expected interest column\">Interest Paid</span><span class=\"bill-col bill-col-principal-paid is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum principal paid column\">Principal Paid</span><span class=\"bill-col bill-col-prev-bal is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum previous balance column\">Prev Bal</span><span class=\"bill-col bill-col-current-bal is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum current balance column\">Current Bal</span><span class=\"bill-col bill-col-proposed is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum proposed reductions column\">Proposed</span><span class=\"bill-col bill-col-diff is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum difference column\">Diff</span><span class=\"bill-col bill-col-payment-priority\" title=\"Paid bills where interest consumes more than the principal portion\">Pay More</span><span class=\"bill-col bill-col-credit-line is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum credit line column\">Credit Line</span><span class=\"bill-col bill-col-available-credit is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum available credit column\">Available Credit</span><span class=\"bill-col bill-col-due-amt is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum due amount column\">Due Amt</span><span class=\"bill-col bill-col-paid-amt is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum paid amount column\">Paid Amt</span><span class=\"bill-col bill-col-recommended is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum recommended payment column\">Recommended</span><span class=\"bill-col bill-col-payoff-date\">Expected Paid Off Date</span><span class=\"bill-col bill-col-tran\">Tran #</span><span class=\"bill-col bill-col-due-date\">Due</span><span class=\"bill-col bill-col-date-paid\">Date Paid</span><span class=\"bill-col bill-col-credit-percent\">% Credit</span><span class=\"bill-col bill-col-status\">Status</span><span class=\"bill-col bill-col-notes\">Notes</span><span class=\"bill-col bill-col-observation\">Saved Balances <button type=\"button\" class=\"all-bill-history-launch\" aria-label=\"Open all bill charts for balance progress, interest impact, payments made, and payoff scenarios\" title=\"Open all bill charts: balance trends, interest impact, payments made, and payoff scenarios\"><span aria-hidden=\"true\">▥</span><span>All Bills<br>Charts</span></button></span><span class=\"bill-col bill-col-actions\">Actions</span><span class=\"bill-col bill-col-special-note\">Special Note</span>";
+      : "<span class=\"budget-bill-selector-header bill-col-selector\"></span><span class=\"bill-col bill-col-name\">Bill</span><span class=\"bill-col bill-col-type\">Type</span><span class=\"bill-col bill-col-apr\">APR</span><span class=\"bill-col bill-col-interest-paid is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum paid and expected interest column\">Interest Paid</span><span class=\"bill-col bill-col-principal-paid is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum paid and expected principal column\">Principal Paid</span><span class=\"bill-col bill-col-prev-bal is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum previous balance column\">Prev Bal</span><span class=\"bill-col bill-col-current-bal is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum current balance column\">Current Bal</span><span class=\"bill-col bill-col-proposed is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum proposed reductions column\">Proposed</span><span class=\"bill-col bill-col-diff is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum difference column\">Diff</span><span class=\"bill-col bill-col-payment-priority\" title=\"Paid bills where interest consumes more than the principal portion\">Pay More</span><span class=\"bill-col bill-col-credit-line is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum credit line column\">Credit Line</span><span class=\"bill-col bill-col-available-credit is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum available credit column\">Available Credit</span><span class=\"bill-col bill-col-due-amt is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum due amount column\">Due Amt</span><span class=\"bill-col bill-col-paid-amt is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum paid amount column\">Paid Amt</span><span class=\"bill-col bill-col-recommended is-summable\" tabindex=\"0\" role=\"button\" aria-label=\"Sum recommended payment column\">Recommended</span><span class=\"bill-col bill-col-payoff-date\">Expected Paid Off Date</span><span class=\"bill-col bill-col-tran\">Tran #</span><span class=\"bill-col bill-col-due-date\">Due</span><span class=\"bill-col bill-col-date-paid\">Date Paid</span><span class=\"bill-col bill-col-credit-percent\">% Credit</span><span class=\"bill-col bill-col-status\">Status</span><span class=\"bill-col bill-col-notes\">Notes</span><span class=\"bill-col bill-col-observation\">Saved Balances <button type=\"button\" class=\"all-bill-history-launch\" aria-label=\"Open all bill charts for balance progress, interest impact, payments made, and payoff scenarios\" title=\"Open all bill charts: balance trends, interest impact, payments made, and payoff scenarios\"><span aria-hidden=\"true\">▥</span><span>All Bills<br>Charts</span></button></span><span class=\"bill-col bill-col-actions\">Actions</span><span class=\"bill-col bill-col-special-note\">Special Note</span>";
     if (!usesSimpleBills) {
       billListHeader.querySelector(".bill-col-name").textContent = `Bill (${filteredBills.length})`;
       const typeHeader = billListHeader.querySelector(".bill-col-type");
@@ -8266,7 +8282,9 @@ function renderBills() {
             count: billsForSum.length,
             scope: columnClass === "bill-col-interest-paid"
               ? `${scope} Combines estimated interest allocated to recorded payments with expected interest on unpaid scheduled amounts; not bank-reported interest.`
-              : scope
+              : columnClass === "bill-col-principal-paid"
+                ? `${scope} Combines estimated principal allocated to recorded payments with expected principal on unpaid scheduled amounts; not bank-reported principal.`
+                : scope
           });
         };
         headerCell.addEventListener("click", openColumnSum);
@@ -9938,7 +9956,10 @@ function updateBillFromRow(row, options = {}) {
       interestInput.setAttribute("aria-label", interestDisplay.isExpected ? "Expected interest if scheduled amount is paid" : "Interest paid");
     }
     if (principalInput) {
-      principalInput.value = formatCurrency(estimateBillPaymentAllocation(bill).principalPaid);
+      const principalDisplay = getBillPrincipalDisplay(bill);
+      principalInput.value = principalDisplay.value;
+      principalInput.title = principalDisplay.title;
+      principalInput.setAttribute("aria-label", principalDisplay.isExpected ? "Expected principal if scheduled amount is paid" : "Principal paid");
     }
     if (recommendedInput) {
       const recommendations = calculateRecommendedBillPayments(state.bills);
