@@ -1763,7 +1763,9 @@ let selectedVerizonPdfFile = null;
 let selectedVerizonPdfMonth = "";
 let selectedVerizonReviewTab = "monthly";
 let activeBillBalanceHistoryKey = "";
+let billBalanceHistoryYear = null;
 let selectedAllBillHistoryKeys = null;
+let allBillHistoryYear = null;
 let allBillHistoryScale = "adaptive";
 let allBillHistoryChartType = "panels";
 let allBillHistoryExplainMonthly = false;
@@ -1773,6 +1775,7 @@ const allBillScenarioFocus = new Map();
 let allBillAmountTooltipPinned = false;
 let activeAllBillDetailKey = "";
 let activeAllBillDetailMetric = "index";
+let allBillDetailYear = null;
 
 function currentClientConfig() {
   return clientConfigs[activeClientId] || null;
@@ -8908,6 +8911,28 @@ function buildHistoryLineChart(points, label = "History chart", vivid = false) {
   return `<svg class="history-line-chart${vivid ? " bill-history-vivid-chart" : ""}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeAttribute(label)}">${vividMarkup}${verticalGrid}${grid}<path d="${path}" class="history-chart-line"></path>${dots}</svg>`;
 }
 
+function historyYears(points) {
+  return [...new Set(points.map(point => String(point.month || "").slice(0, 4)).filter(year => /^\d{4}$/.test(year)))].sort((a, b) => b.localeCompare(a));
+}
+
+function getYearlyAllBillSeries() {
+  const full = getAllBillBalanceSeries();
+  const years = historyYears(full.flatMap(item => item.history));
+  if (!years.includes(allBillHistoryYear)) allBillHistoryYear = years[0];
+  return {
+    years,
+    all: full.map(item => ({
+      ...item,
+      history: item.history.filter(point => point.month.startsWith(allBillHistoryYear)),
+      points: item.points.filter(point => point.month.startsWith(allBillHistoryYear))
+    })).filter(item => item.history.length)
+  };
+}
+
+function buildHistoryYearPicker(years, selected, attribute) {
+  return `<label class="bill-history-year-picker">Year <select ${attribute} aria-label="Choose history year">${years.map(year => `<option value="${year}"${year === selected ? " selected" : ""}>${year}</option>`).join("")}</select></label>`;
+}
+
 function renderBillBalanceHistoryDialog() {
   if (!billBalanceHistoryBody) return;
   const bill = state.bills.find(item => (item.templateKey || buildBudgetBillTemplateKey(item.name)) === activeBillBalanceHistoryKey) || state.bills.find(item => item.id === activeBillBalanceHistoryKey);
@@ -8915,10 +8940,13 @@ function renderBillBalanceHistoryDialog() {
   const history = getBillBalanceHistory(bill);
   if (!history.length) {
     if (billBalanceHistoryTitle) billBalanceHistoryTitle.textContent = `${bill.name || "Bill"} Balance History`;
-    billBalanceHistoryBody.innerHTML = '<p class="documents-note">No saved monthly balance is available for this bill from July 1, 2026 onward. New monthly saves will add points to this chart.</p>';
+    billBalanceHistoryBody.innerHTML = '<p class="documents-note">No saved monthly balance is available for this bill. New monthly saves will add points to this chart.</p>';
     return;
   }
   const first = history[0];
+  const years = historyYears(history);
+  if (!years.includes(billBalanceHistoryYear)) billBalanceHistoryYear = years[0];
+  const shownHistory = history.filter(point => point.month.startsWith(billBalanceHistoryYear));
   const latest = history[history.length - 1];
   const prior = history[history.length - 2];
   const overallChange = latest.currentBalance - first.currentBalance;
@@ -8930,13 +8958,15 @@ function renderBillBalanceHistoryDialog() {
   billBalanceHistoryBody.innerHTML = history.length ? `
     <div class="bill-history-summary"><span>Tracking since ${escapeHtml(formatBudgetMonthLabel(first.month))}</span><strong>Latest: ${escapeHtml(formatCurrency(latest.currentBalance))}</strong><span>${escapeHtml(formatSignedCurrency(overallChange))} since first saved month</span></div>
     <div class="bill-history-trend ${trendClass}"><span class="bill-history-trend-icon" aria-hidden="true">${trendIcon}</span><strong>${trend}</strong><span>${prior ? `${escapeHtml(formatSignedCurrency(recentChange))} from ${escapeHtml(formatBudgetMonthLabel(prior.month))} to ${escapeHtml(formatBudgetMonthLabel(latest.month))}` : "Save another month to show a trend"}</span></div>
-    ${buildHistoryLineChart(history.map(point => ({ label: formatBudgetMonthLabel(point.month).slice(0, 3), value: point.currentBalance })), `${bill.name} current balance history`, true)}
-    <div class="bill-history-table-wrap"><table class="bill-history-table"><thead><tr><th>Month</th><th>Previous balance</th><th>Current balance</th><th>Paid</th></tr></thead><tbody>${history.map(point => `<tr><td>${escapeHtml(formatBudgetMonthLabel(point.month))}</td><td>${escapeHtml(formatCurrency(point.previousBalance))}</td><td>${escapeHtml(formatCurrency(point.currentBalance))}</td><td>${escapeHtml(formatCurrency(point.paidAmount))}</td></tr>`).join("")}</tbody></table></div>` : '<p class="documents-note">No saved monthly balance is available for this bill from July 1, 2026 onward. New monthly saves will add points to this chart.</p>';
+    ${buildHistoryYearPicker(years, billBalanceHistoryYear, 'data-bill-history-year')}
+    ${buildHistoryLineChart(shownHistory.map(point => ({ label: formatBudgetMonthLabel(point.month).slice(0, 3), value: point.currentBalance })), `${bill.name} current balance history for ${billBalanceHistoryYear}`, true)}
+    <div class="bill-history-table-wrap"><table class="bill-history-table"><thead><tr><th>Month</th><th>Previous balance</th><th>Current balance</th><th>Paid</th></tr></thead><tbody>${[...shownHistory].reverse().map(point => `<tr><td>${escapeHtml(formatBudgetMonthLabel(point.month))}</td><td>${escapeHtml(formatCurrency(point.previousBalance))}</td><td>${escapeHtml(formatCurrency(point.currentBalance))}</td><td>${escapeHtml(formatCurrency(point.paidAmount))}</td></tr>`).join("")}</tbody></table></div>` : '<p class="documents-note">No saved monthly balance is available for this bill.</p>';
 }
 
 function openBillBalanceHistory(bill) {
   if (!isAdminClient() || !bill || !billBalanceHistoryDialog) return;
   activeBillBalanceHistoryKey = bill.templateKey || buildBudgetBillTemplateKey(bill.name) || bill.id;
+  billBalanceHistoryYear = null;
   renderBillBalanceHistoryDialog();
   billBalanceHistoryDialog.showModal();
 }
@@ -9226,7 +9256,7 @@ function hideAllBillScenarioTooltip() {
 }
 
 function renderAllBillPaymentHistoryDialog() {
-  const all = getAllBillBalanceSeries();
+  const { all, years } = getYearlyAllBillSeries();
   if (selectedAllBillHistoryKeys === null) selectedAllBillHistoryKeys = new Set(all.filter(item => item.history.length).map(item => item.key));
   const palette = ["#0866a8", "#ce4c2a", "#148257", "#8048a4", "#ba8610", "#d23d83", "#167b91", "#a45321", "#425dbb", "#68872a", "#b04456", "#147fbe"];
   all.forEach((item, index) => { item.color = palette[index % palette.length]; });
@@ -9238,6 +9268,7 @@ function renderAllBillPaymentHistoryDialog() {
   const rising = selected.filter(item => item.history.length > 1 && item.history.at(-1).paidAmount > item.history[0].paidAmount).length;
   const falling = selected.filter(item => item.history.length > 1 && item.history.at(-1).paidAmount < item.history[0].paidAmount).length;
   allBillBalanceHistoryBody.innerHTML = `<p class="all-bill-history-explain">Payment Made shows the saved <strong>Paid Amt</strong> for each bill and month. These are recorded payments, not estimates. A $0 point means the saved Paid Amt is zero; a missing month has no point. Totals include only selected bills and saved months.</p>
+    ${buildHistoryYearPicker(years, allBillHistoryYear, 'data-all-history-year')}
     <div class="all-bill-history-stats"><span><strong>${selected.length}</strong> bills shown</span><span class="down"><strong>${escapeHtml(formatCurrency(latestTotal))}</strong> ${latestMonth ? escapeHtml(formatBudgetMonthLabel(latestMonth)) : "latest month"} paid</span><span><strong>${escapeHtml(formatCurrency(savedTotal))}</strong> across saved months</span><span><strong>${months.length}</strong> months</span></div>
     <div class="all-bill-history-chart-tabs" role="group" aria-label="Chart type"><button type="button" data-all-history-chart="lines">Trend lines</button><button type="button" data-all-history-chart="panels">Individual charts</button><button type="button" data-all-history-chart="ranking">Ranked change</button><button type="button" data-all-history-chart="interest">Interest impact</button><button type="button" data-all-history-chart="payment" aria-pressed="true">Payment Made</button><button type="button" data-all-history-chart="scenario">Scenario</button></div>
     <div class="all-bill-history-toolbar"><button type="button" data-all-history-action="show">Select all</button><button type="button" data-all-history-action="hide">Hide all</button><button type="button" data-all-history-action="falling">Show payments falling</button><button type="button" data-all-history-action="rising">Show payments rising</button></div>
@@ -9350,12 +9381,12 @@ function renderAllBillBalanceHistoryDialog() {
   if (!allBillBalanceHistoryBody) return;
   if (allBillHistoryChartType === "scenario") { renderAllBillScenario(); return; }
   if (allBillHistoryChartType === "payment") { renderAllBillPaymentHistoryDialog(); return; }
-  const all = getAllBillBalanceSeries();
+  const { all, years } = getYearlyAllBillSeries();
   if (selectedAllBillHistoryKeys === null) selectedAllBillHistoryKeys = new Set(all.filter(item => item.baseline).map(item => item.key));
   const palette = ["#0866a8", "#ce4c2a", "#148257", "#8048a4", "#ba8610", "#d23d83", "#167b91", "#a45321", "#425dbb", "#68872a", "#b04456", "#147fbe"];
   all.forEach((item, index) => { item.color = palette[index % palette.length]; item.guide = getBillProgressGuidance(item); });
   const focusBills = [...all].filter(item => item.points.at(-1)?.actual > 0).sort((a, b) => b.guide.score - a.guide.score).slice(0, 3);
-  const selected = all.filter(item => item.baseline && selectedAllBillHistoryKeys.has(item.key));
+  const selected = all.filter(item => item.baseline && item.points.length && selectedAllBillHistoryKeys.has(item.key));
   const months = [...new Set(all.flatMap(item => item.points.map(point => point.month)))].sort();
   const falling = selected.filter(item => item.points.length > 1 && item.points.at(-1).value < item.points[0].value).length;
   const rising = selected.filter(item => item.points.length > 1 && item.points.at(-1).value > item.points[0].value).length;
@@ -9365,6 +9396,7 @@ function renderAllBillBalanceHistoryDialog() {
   const interestView = allBillHistoryChartType === "interest";
   allBillBalanceHistoryBody.innerHTML = `<p class="all-bill-history-explain">${interestView ? "Estimated monthly interest = saved previous balance × saved APR ÷ 12. This shows the effect of APR and balance changes over time; it is not a bank-reported interest charge. Totals sum only the saved months shown, so gaps in history are excluded." : `Each bill starts at <strong>$100</strong> in its first saved month with a nonzero balance. A value of $80 means its balance fell 20%; $120 means it rose 20%. These values compare progress, not dollars owed. ${allBillHistoryChartType === "lines" ? "Adaptive scale spreads small differences near $100; its vertical tick spacing is intentionally nonuniform." : allBillHistoryChartType === "panels" ? "Each panel has its own vertical scale so its trend is easy to see; compare the labels for magnitude." : "Ranked bars show the latest percentage change from each bill’s starting balance."}`}</p>
     ${allBillHistoryExplainMonthly && allBillHistoryChartType === "panels" ? buildAllBillJulyProgressBanner() + buildAllBillMonthlyChangeExplanation() : ""}
+    ${buildHistoryYearPicker(years, allBillHistoryYear, 'data-all-history-year')}
     ${interestView ? `<p class="interest-impact-caveat">Actual card interest can differ because issuers may use daily balances, multiple APRs, and grace periods. <a href="https://www.consumerfinance.gov/ask-cfpb/how-does-my-credit-card-company-calculate-the-amount-of-interest-i-owe-en-51/" target="_blank" rel="noopener noreferrer">How card interest is calculated</a></p>` : ""}
     <div class="all-bill-history-stats">${interestView ? `<span><strong>${interestSeries.length}</strong> bills with APR</span><span class="up"><strong>${escapeHtml(formatCurrency(latestInterestTotal))}</strong> latest monthly estimate</span><span><strong>${escapeHtml(formatCurrency(estimatedInterestTotal))}</strong> across saved months</span>` : `<span><strong>${selected.length}</strong> shown</span><span class="down"><strong>↘ ${falling}</strong> falling</span><span class="up"><strong>↗ ${rising}</strong> rising</span>`}<span><strong>${months.length}</strong> months</span></div>
     <div class="all-bill-history-chart-tabs" role="group" aria-label="Chart type"><button type="button" data-all-history-chart="lines" aria-pressed="${allBillHistoryChartType === "lines"}">Trend lines</button><button type="button" data-all-history-chart="panels" aria-pressed="${allBillHistoryChartType === "panels"}">Individual charts</button><button type="button" data-all-history-chart="ranking" aria-pressed="${allBillHistoryChartType === "ranking"}">Ranked change</button><button type="button" data-all-history-chart="interest" aria-pressed="${interestView}">Interest impact</button><button type="button" data-all-history-chart="payment" aria-pressed="false">Payment Made</button><button type="button" data-all-history-chart="scenario" aria-pressed="false">Scenario</button></div>
@@ -9374,7 +9406,7 @@ function renderAllBillBalanceHistoryDialog() {
       const latest = item.points.at(-1);
       const change = latest ? latest.value - 100 : 0;
       const latestInterest = item.history.filter(point => point.hasApr).at(-1);
-      return `<label class="all-bill-history-bill${item.baseline && (!interestView || latestInterest) ? "" : " unavailable"}" data-legend-key="${escapeAttribute(item.key)}"><input type="checkbox" data-all-history-key="${escapeAttribute(item.key)}" ${selectedAllBillHistoryKeys.has(item.key) && (!interestView || latestInterest) ? "checked" : ""} ${item.baseline && (!interestView || latestInterest) ? "" : "disabled"}><span class="all-bill-history-swatch" style="background:${item.color}"></span><span class="all-bill-history-bill-name">${escapeHtml(item.name)}<small>${interestView ? latestInterest ? `${latestInterest.apr.toFixed(2)}% APR · ${escapeHtml(formatCurrency(latestInterest.estimatedInterest))}/month estimated` : "No saved APR" : item.baseline ? `${escapeHtml(formatCurrency(item.baseline))} start · <span class="bill-index-value ${getBillProgressTone(latest.value)}">${latest.value.toFixed(1)} / 100</span> · ${change < 0 ? "↓" : change > 0 ? "↑" : "→"}${Math.abs(change).toFixed(1)}%` : "No saved nonzero balance"}</small><span class="all-bill-guidance-level">${escapeHtml(item.guide.level)}</span><span class="all-bill-guidance-text">${escapeHtml(item.guide.text)}</span>${item.guide.target ? `<span class="all-bill-guidance-target">${escapeHtml(item.guide.target)}</span>` : ""}</span></label>`;
+      return `<label class="all-bill-history-bill${latest && (!interestView || latestInterest) ? "" : " unavailable"}" data-legend-key="${escapeAttribute(item.key)}"><input type="checkbox" data-all-history-key="${escapeAttribute(item.key)}" ${selectedAllBillHistoryKeys.has(item.key) && latest && (!interestView || latestInterest) ? "checked" : ""} ${latest && (!interestView || latestInterest) ? "" : "disabled"}><span class="all-bill-history-swatch" style="background:${item.color}"></span><span class="all-bill-history-bill-name">${escapeHtml(item.name)}<small>${interestView ? latestInterest ? `${latestInterest.apr.toFixed(2)}% APR · ${escapeHtml(formatCurrency(latestInterest.estimatedInterest))}/month estimated` : "No saved APR" : latest ? `${escapeHtml(formatCurrency(item.baseline))} start · <span class="bill-index-value ${getBillProgressTone(latest.value)}">${latest.value.toFixed(1)} / 100</span> · ${change < 0 ? "↓" : change > 0 ? "↑" : "→"}${Math.abs(change).toFixed(1)}%` : "No saved nonzero balance"}</small><span class="all-bill-guidance-level">${escapeHtml(item.guide.level)}</span><span class="all-bill-guidance-text">${escapeHtml(item.guide.text)}</span>${item.guide.target ? `<span class="all-bill-guidance-target">${escapeHtml(item.guide.target)}</span>` : ""}</span></label>`;
     }).join("")}</div></aside></div>`;
   if (interestView) attachAllBillAmountBreakdowns("interest", interestSeries);
 }
@@ -9384,13 +9416,17 @@ function openAllBillBalanceHistory({ explainMonthly = false } = {}) {
   allBillHistoryExplainMonthly = explainMonthly;
   if (explainMonthly) allBillHistoryChartType = "panels";
   selectedAllBillHistoryKeys = null;
+  allBillHistoryYear = null;
   renderAllBillBalanceHistoryDialog();
   allBillBalanceHistoryDialog.showModal();
 }
 
 function renderAllBillDetailDialog() {
   if (!allBillDetailBody) return;
-  const item = getAllBillBalanceSeries().find(candidate => candidate.key === activeAllBillDetailKey);
+  const fullItem = getAllBillBalanceSeries().find(candidate => candidate.key === activeAllBillDetailKey);
+  const years = historyYears(fullItem?.history || []);
+  if (!years.includes(allBillDetailYear)) allBillDetailYear = years[0];
+  const item = fullItem && { ...fullItem, history: fullItem.history.filter(point => point.month.startsWith(allBillDetailYear)), points: fullItem.points.filter(point => point.month.startsWith(allBillDetailYear)) };
   if (!item || !item.history.length) {
     allBillDetailBody.innerHTML = '<p class="documents-note">No saved monthly history is available for this bill.</p>';
     return;
@@ -9424,10 +9460,11 @@ function renderAllBillDetailDialog() {
   const first = points[0], latest = points.at(-1);
   const change = first && latest ? latest.value - first.value : 0;
   allBillDetailBody.innerHTML = `<p class="all-bill-detail-intro">Saved monthly values through ${escapeHtml(formatBudgetMonthLabel(item.history.at(-1).month))}. Select a metric, then tap or hover over any point for its saved balance, APR, payment, and estimated interest.</p>
+    ${buildHistoryYearPicker(years, allBillDetailYear, 'data-all-detail-year')}
     <div class="all-bill-detail-metrics" role="group" aria-label="Detail chart metric"><button type="button" data-detail-metric="index" aria-pressed="${metric === "index"}">Relative $100 index</button><button type="button" data-detail-metric="actual" aria-pressed="${metric === "actual"}">Actual balance</button><button type="button" data-detail-metric="interest" aria-pressed="${metric === "interest"}">Estimated interest</button><button type="button" data-detail-metric="payment" aria-pressed="${metric === "payment"}">Payment Made</button></div>
     <div class="all-bill-detail-summary"><span><small>First shown</small><strong>${first ? escapeHtml(formatValue(first.value)) : "—"}</strong></span><span><small>Latest shown</small><strong>${latest ? escapeHtml(formatValue(latest.value)) : "—"}</strong></span><span><small>Change</small><strong>${first && latest ? `${change < 0 ? "−" : change > 0 ? "+" : ""}${escapeHtml(metric === "index" ? `${Math.abs(change).toFixed(1)} index points` : formatCurrency(Math.abs(change)))}` : "—"}</strong></span></div>
     ${points.length ? `<div class="all-bill-detail-chart-wrap"><svg class="all-bill-detail-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeAttribute(`${item.name} ${metric} monthly chart`)}"><rect x="${left}" y="${top}" width="${width - left - right}" height="${height - top - bottom}" class="all-bill-detail-plot"/>${vertical}${grid}${metric === "index" ? `<line x1="${left}" x2="${width - right}" y1="${y(100)}" y2="${y(100)}" class="all-bill-detail-baseline"/>` : ""}<path d="${path}" class="all-bill-detail-line"/>${dots}</svg><div id="allBillDetailTooltip" class="all-bill-detail-tooltip" role="status"></div></div>` : '<p class="documents-note">This bill has no saved APR, so estimated interest is unavailable.</p>'}
-    <div class="bill-history-table-wrap"><table class="bill-history-table all-bill-detail-table"><thead><tr><th>Month</th><th>Previous balance</th><th>Current balance</th><th>APR</th><th>Paid</th><th>Est. interest</th><th>$100 index</th></tr></thead><tbody>${item.history.map(point => {
+    <div class="bill-history-table-wrap"><table class="bill-history-table all-bill-detail-table"><thead><tr><th>Month</th><th>Previous balance</th><th>Current balance</th><th>APR</th><th>Paid</th><th>Est. interest</th><th>$100 index</th></tr></thead><tbody>${[...item.history].reverse().map(point => {
       const indexed = item.points.find(entry => entry.month === point.month);
       return `<tr data-detail-table-month="${escapeAttribute(point.month)}"><td>${escapeHtml(formatBudgetMonthLabel(point.month))}</td><td>${escapeHtml(formatCurrency(point.previousBalance))}</td><td>${escapeHtml(formatCurrency(point.currentBalance))}</td><td>${point.hasApr ? `${point.apr.toFixed(2)}%` : "—"}</td><td>${escapeHtml(formatCurrency(point.paidAmount))}</td><td>${point.hasApr ? escapeHtml(formatCurrency(point.estimatedInterest)) : "—"}</td><td>${indexed ? `${indexed.value.toFixed(1)} / 100` : "—"}</td></tr>`;
     }).join("")}</tbody></table></div><p class="interest-impact-caveat">Estimated interest uses saved previous balance × APR ÷ 12. Actual statement interest may differ.</p>`;
@@ -9452,6 +9489,7 @@ function openAllBillDetail(key, metric = "index") {
   if (!isAdminClient() || !allBillDetailDialog) return;
   activeAllBillDetailKey = key;
   activeAllBillDetailMetric = metric;
+  allBillDetailYear = allBillHistoryYear;
   renderAllBillDetailDialog();
   if (!allBillDetailDialog.open) allBillDetailDialog.showModal();
 }
@@ -14490,6 +14528,18 @@ document.addEventListener("click", event => {
 });
 document.querySelector("#closeAllBillBalanceHistoryDialog")?.addEventListener("click", () => allBillBalanceHistoryDialog?.close());
 document.querySelector("#closeAllBillDetailDialog")?.addEventListener("click", () => allBillDetailDialog?.close());
+billBalanceHistoryBody?.addEventListener("change", event => {
+  if (event.target.matches("[data-bill-history-year]")) {
+    billBalanceHistoryYear = event.target.value;
+    renderBillBalanceHistoryDialog();
+  }
+});
+allBillDetailBody?.addEventListener("change", event => {
+  if (event.target.matches("[data-all-detail-year]")) {
+    allBillDetailYear = event.target.value;
+    renderAllBillDetailDialog();
+  }
+});
 allBillDetailBody?.addEventListener("click", event => {
   const metric = event.target.closest("[data-detail-metric]")?.dataset.detailMetric;
   if (metric) { activeAllBillDetailMetric = metric; renderAllBillDetailDialog(); return; }
@@ -14514,6 +14564,11 @@ window.addEventListener("resize", () => {
   if (allBillBalanceHistoryDialog?.open && allBillBalanceHistoryDialog.classList.contains("is-fullscreen") && allBillHistoryChartType === "lines") renderAllBillBalanceHistoryDialog();
 });
 allBillBalanceHistoryBody?.addEventListener("change", event => {
+  if (event.target.matches("[data-all-history-year]")) {
+    allBillHistoryYear = event.target.value;
+    renderAllBillBalanceHistoryDialog();
+    return;
+  }
   if (event.target.matches("[data-scenario-months]")) {
     allBillScenarioMonths = Number(event.target.value) || 12;
     renderAllBillBalanceHistoryDialog();

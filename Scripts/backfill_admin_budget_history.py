@@ -165,7 +165,7 @@ def prepare():
                     "statusTracksPaidDate": True,
                     "notes": "",
                 }
-            months[month] = {"month": month, "historicalImport": "Budget-New.xlsx/Budget", "monthlyBudgetFund": 0, "monthlyCashUsed": 0, "bills": list(bills.values())}
+            months[month] = {"month": month, "historicalImport": "Budget-New.xlsx/Budget", "monthlyBudgetFund": 5000 if month < "2026-06" else 0, "monthlyCashUsed": 0, "bills": list(bills.values())}
         month = prior_month(month)
 
     for current_month, entry in months.items():
