@@ -561,12 +561,22 @@ textarea {
 }
 
 #budgetPanel {
-  padding-top: 12px;
+  padding-top: 5px;
   padding-bottom: 12px;
   gap: 7px;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
+  --payoff-columns: ;
+  --payoff-columns-desktop: ;
 }
+
+#budgetPanel.show-payoff-columns {
+  --payoff-columns: minmax(138px, .82fr) minmax(138px, .82fr);
+  --payoff-columns-desktop: minmax(112px, .82fr) minmax(112px, .82fr);
+}
+
+#budgetPanel:not(.show-payoff-columns) .bill-col-payoff-date,
+#budgetPanel:not(.show-payoff-columns) .bill-col-payoff-date-due { display: none !important; }
 
 /* Keep the wide bill spreadsheet inside its own horizontal scroll area. */
 #budgetPanel > *,
@@ -593,39 +603,42 @@ textarea {
      paint the MBF field over its text. */
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 4px;
-  align-items: start;
+  align-items: center;
 }
+
+#budgetPanel header h2 { font-size: 1.05rem; line-height: 1; white-space: nowrap; }
 
 #budgetPanel .panel-actions {
   min-width: 0;
   justify-content: flex-start;
-  gap: 5px;
+  gap: 4px;
 }
 
 /* The MBF metric below already names this value. Keep this field compact and
    expose its full meaning through the native hover/focus tooltip instead. */
 #budgetPanel .bill-mbf-control {
-  min-width: 116px;
-  width: 116px;
+  min-width: 88px;
+  width: 88px;
   gap: 0;
 }
 
 #budgetPanel .bill-mbf-control input {
-  min-height: 34px;
-  padding: 6px 9px;
+  height: 27px;
+  min-height: 27px;
+  padding: 2px 6px;
 }
 
 /* Fit the current-month controls into the available row before wrapping. */
 #budgetPanel .panel-actions > button {
-  min-height: 34px;
-  padding: 0 9px;
-  font-size: .9rem;
+  min-height: 27px;
+  padding: 0 7px;
+  font-size: .78rem;
   font-weight: 700;
 }
 
 #budgetPanel .bill-action-menu { position: relative; z-index: 20; }
 #budgetPanel .bill-action-menu[open] { z-index: 30; }
-#budgetPanel .bill-action-menu > summary { display: flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 12px; border: 1px solid #9bbbd6; border-radius: 6px; background: #e4f0fa; color: #164666; font-size: .9rem; font-weight: 800; cursor: pointer; list-style: none; }
+#budgetPanel .bill-action-menu > summary { display: flex; align-items: center; gap: 5px; min-height: 27px; padding: 0 8px; border: 1px solid #9bbbd6; border-radius: 6px; background: #e4f0fa; color: #164666; font-size: .78rem; font-weight: 800; cursor: pointer; list-style: none; }
 #budgetPanel .bill-action-menu > summary::-webkit-details-marker { display: none; }
 #budgetPanel .bill-action-menu > summary::after { content: "▾"; font-size: .8rem; }
 #budgetPanel .bill-action-menu[open] > summary::after { content: "▴"; }
@@ -729,8 +742,14 @@ textarea {
 }
 
 #budgetPanel .panel-actions {
-  row-gap: 6px;
+  row-gap: 2px;
 }
+
+#budgetPanel .bill-month-nav { gap: 3px; }
+#budgetPanel .bill-month-nav label { min-width: 132px; width: 132px; font-size: 0; line-height: 0; }
+#budgetPanel .bill-month-nav input { width: 100%; height: 27px; min-height: 27px; padding: 2px 5px; font-size: .76rem; line-height: 1; }
+#budgetPanel .bill-month-nav button { min-height: 27px; padding: 0 7px; font-size: .78rem; }
+@media (min-width: 1101px) { #budgetPanel .panel-actions { flex-wrap: nowrap; } }
 
 .admin-bill-sms-controls {
   display: flex;
@@ -860,9 +879,21 @@ textarea {
 }
 
 #budgetPanel .budget-metrics article {
-  padding: 3px 7px;
-  min-height: 32px;
+  box-sizing: border-box;
+  height: 36px;
+  min-height: 36px;
+  padding: 2px 6px;
+  overflow: hidden;
 }
+
+#budgetPanel .budget-metrics article:not(.bill-balance-progress):not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+#budgetPanel .budget-metrics article strong { font-size: .88rem; line-height: 1; white-space: nowrap; }
+#budgetPanel .budget-metrics article span { font-size: .64rem; line-height: 1.05; white-space: nowrap; }
 
 #budgetPanel .budget-metrics article.bill-balance-progress:not([hidden]) {
   display: grid;
@@ -937,6 +968,22 @@ textarea {
 #budgetPanel .budget-upcoming-banner {
   margin: 0;
   padding: 7px 11px;
+}
+
+#budgetPanel header .budget-upcoming-banner:not([hidden]) {
+  display: block;
+  box-sizing: border-box;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 330px;
+  height: 27px;
+  min-height: 27px;
+  padding: 2px 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: .72rem;
+  line-height: 21px;
 }
 
 .admin-bill-refresh-row {
@@ -4696,6 +4743,7 @@ body[data-device-layout="compact"] .budget-panel-popout .budget-bill-list-simple
   background: #f4fff7;
 }
 
+
 /* Use a spreadsheet-style highlight so the active bill is unmistakable. */
 .budget-bill-item.is-selected {
   border-color: #6f8500 !important;
@@ -5109,6 +5157,11 @@ body[data-device-layout="compact"] .budget-panel-popout .budget-bill-list-simple
 @media (max-width: 600px) { .all-bill-monthly-change-lists { grid-template-columns: 1fr; } }
 .all-bill-history-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .bill-history-year-picker { display: inline-flex; align-items: center; gap: 8px; margin: 4px 0 12px; font-weight: 700; color: #184765; }
+.bill-history-range-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.bill-history-navigation { display: flex; align-items: center; gap: 6px; }
+.bill-history-navigation button { white-space: nowrap; }
+.bill-history-navigation span { min-width: 48px; text-align: center; color: #42657a; font-size: .82rem; font-weight: 700; white-space: nowrap; }
+@media (max-width: 600px) { #billBalanceHistoryDialog .dialog-head { grid-template-columns: 1fr; }.bill-history-navigation { justify-content: flex-end; } }
 .bill-history-year-picker select { min-width: 105px; padding: 6px 9px; border: 1px solid #a7bfd2; border-radius: 6px; background: #fff; color: #143751; font: inherit; }
 .all-bill-history-stats span { padding: 8px 12px; border: 1px solid #b8d0e3; border-radius: 8px; background: #edf6fd; color: #24516e; }
 .all-bill-history-stats strong { font-size: 1.1rem; }
@@ -6237,7 +6290,7 @@ body[data-device-layout="tablet"] #budgetPanel .budget-bill-list-admin .budget-b
 #budgetPanel .budget-bill-list-header:not(.is-simple),
 #budgetPanel .budget-bill-item:not(.budget-bill-item-simple),
 #budgetPanel .budget-bill-total-row {
-  grid-template-columns: 24px minmax(136px, 1fr) minmax(82px, .55fr) 48px minmax(74px, .4fr) minmax(78px, .38fr) minmax(86px, .42fr) minmax(86px, .4fr) minmax(82px, .4fr) minmax(76px, .42fr) minmax(60px, .36fr) minmax(86px, .38fr) minmax(74px, .36fr) minmax(86px, .42fr) minmax(74px, .4fr) minmax(88px, .58fr) minmax(138px, .82fr) minmax(138px, .82fr) minmax(68px, .38fr) minmax(108px, .68fr) minmax(108px, .68fr) 56px 64px minmax(156px, .9fr) minmax(156px, .9fr) 78px minmax(180px, 1fr);
+  grid-template-columns: 24px minmax(136px, 1fr) minmax(82px, .55fr) 48px minmax(74px, .4fr) minmax(78px, .38fr) minmax(86px, .42fr) minmax(86px, .4fr) minmax(82px, .4fr) minmax(76px, .42fr) minmax(60px, .36fr) minmax(86px, .38fr) minmax(74px, .36fr) minmax(86px, .42fr) minmax(74px, .4fr) minmax(88px, .58fr) var(--payoff-columns) minmax(68px, .38fr) minmax(108px, .68fr) minmax(108px, .68fr) 56px 64px minmax(156px, .9fr) minmax(156px, .9fr) 78px minmax(180px, 1fr);
 }
 
 #budgetPanel .budget-bill-list-header:not(.is-simple) .bill-col-recommended,
@@ -6263,7 +6316,7 @@ body[data-device-layout="tablet"] #budgetPanel .budget-bill-list-admin .budget-b
       minmax(68px, .42fr) minmax(52px, .36fr)
       minmax(78px, .38fr) minmax(68px, .36fr)
       minmax(78px, .42fr) minmax(68px, .4fr)
-      minmax(80px, .58fr) minmax(112px, .82fr) minmax(112px, .82fr)
+      minmax(80px, .58fr) var(--payoff-columns-desktop)
       minmax(58px, .38fr) minmax(104px, .68fr) minmax(104px, .68fr)
       48px 54px minmax(112px, .9fr) minmax(120px, .9fr)
       62px minmax(128px, 1fr);
@@ -6448,6 +6501,8 @@ body[data-device-layout="tablet"] .budget-panel.is-admin-tablet-grid .budget-bil
 .oil-tabs .oil-gauge-photo-button { margin-left: auto; background: #d9f1e7; color: #13553d; border: 1px solid #82c5a6; font-weight: 800; }
 #oilGaugePhotoDialog { width: min(900px, 96vw); max-height: 92vh; overflow: auto; padding: 18px; border: 1px solid #aac3d7; border-radius: 14px; background: #f9fcff; color: #203449; }
 .oil-photo-choose { display: grid; gap: 5px; margin: 12px 0; font-weight: 800; }
+.oil-photo-folder { display: grid; gap: 3px; margin: 12px 0 6px; padding: 9px 11px; border: 1px solid #bbd2e1; border-radius: 8px; background: #eaf4fa; font-size: .82rem; }
+.oil-photo-folder code { overflow-wrap: anywhere; user-select: all; color: #153e5c; }
 .oil-photo-choose input { max-width: 100%; }
 .oil-photo-help { margin: 10px 0; font-size: .88rem; line-height: 1.45; }
 .oil-photo-stage { padding: 10px; border: 1px solid #bbd2e1; border-radius: 9px; background: #e8f2f8; text-align: center; }
@@ -6699,6 +6754,61 @@ body[data-device-layout="tablet"] .budget-panel.is-admin-tablet-grid .budget-bil
 @media (max-width: 490px) { .hospital-fields { grid-template-columns: 1fr; } }
 
 /* Admin car-service workspace. */
+.insurance-plans-dialog { width: min(1100px, 96vw); max-width: 96vw; max-height: 94vh; padding: 0; border: 0; border-radius: 14px; overflow: auto; }
+.yorktown-taxes-dialog { width: min(1050px, 96vw); max-width: 96vw; max-height: 94vh; padding: 0; border: 0; border-radius: 14px; overflow: auto; }
+.yorktown-taxes-dialog::backdrop { background: rgba(10, 27, 43, .65); }
+.yorktown-taxes-shell { padding: 18px; }
+.yorktown-taxes-tabs { display: flex; gap: 8px; margin: 14px 0 4px; border-bottom: 1px solid #c9dce9; padding-bottom: 8px; }
+.yorktown-taxes-tabs button { min-width: 130px; padding: 9px 15px; border-radius: 8px; }
+.yorktown-taxes-tabs button.is-active { background: #174d3b; border-color: #174d3b; color: #fff; font-weight: 700; }
+.yorktown-taxes-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.yorktown-taxes-summary span { padding: 8px 11px; border: 1px solid #c9dce9; border-radius: 8px; background: #eef7fd; }
+.yorktown-taxes-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(250px, 1fr); gap: 12px; align-items: start; }
+.yorktown-taxes-card { min-width: 0; padding: 14px; border: 1px solid #c9dce9; border-radius: 10px; background: #fff; }
+.yorktown-taxes-card h3 { margin: 0 0 8px; }
+.yorktown-taxes-card p { margin: 5px 0 10px; font-size: .83rem; color: #496077; }
+.yorktown-taxes-card form, #yorktownTaxesForm { display: grid; gap: 10px; }
+#yorktownTaxesForm label { display: grid; gap: 4px; font-size: .82rem; font-weight: 700; }
+#yorktownTaxesForm input { width: 100%; min-width: 0; }
+.yorktown-taxes-table-wrap { max-height: min(62vh, 580px); overflow: auto; }
+.yorktown-taxes-table-wrap table { width: 100%; border-collapse: collapse; }
+.yorktown-taxes-table-wrap th, .yorktown-taxes-table-wrap td { padding: 8px; border-bottom: 1px solid #d7e2ea; text-align: left; white-space: nowrap; }
+.yorktown-taxes-table-wrap th { position: sticky; top: 0; background: #edf5fb; }
+.yorktown-taxes-actions { display: flex; gap: 8px; }
+.yorktown-unpaid { color: #9a5b10; font-weight: 700; }
+@media (max-width: 760px) { .yorktown-taxes-layout { grid-template-columns: 1fr; } }
+html[data-theme="dark"] .yorktown-taxes-card, html[data-theme="dark"] .yorktown-taxes-summary span { background: #172b40; border-color: #52708a; color: #e9f3fc; }
+.insurance-plans-dialog::backdrop { background: rgba(10, 27, 43, .65); }
+.insurance-plans-shell { width: 100%; max-width: none; box-sizing: border-box; padding: 20px; }
+.insurance-tabs { display: flex; flex-wrap: wrap; gap: 7px; margin: 10px 0; }
+.insurance-tabs button.is-active { background: #165d88; color: #fff; }
+.insurance-plan-note { margin: 8px 0; color: #526d80; font-size: .82rem; line-height: 1.4; }
+.insurance-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.insurance-summary article { display: grid; gap: 3px; padding: 10px; border: 1px solid #c9dce9; border-radius: 9px; background: #eef7fd; }
+.insurance-summary span, .insurance-summary small { color: #496077; font-size: .75rem; }
+.insurance-summary strong { color: #123e59; font-size: 1.16rem; }
+.insurance-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(270px, .8fr); gap: 12px; align-items: start; }
+.insurance-card { border: 1px solid #ccdce7; border-radius: 9px; padding: 12px; background: #fff; display: grid; gap: 9px; }
+.insurance-card h3 { margin: 0; font-size: 1rem; color: #173e59; }
+.insurance-table-wrap { max-height: min(56vh, 520px); overflow: auto; }
+.insurance-card table { border-collapse: collapse; width: 100%; font-size: .8rem; }
+.insurance-card th, .insurance-card td { padding: 6px; border-bottom: 1px solid #d4e1ea; text-align: left; }
+.insurance-card th { position: sticky; top: 0; background: #e5f1f8; color: #153f5c; }
+.insurance-card td:last-child { white-space: nowrap; }
+.insurance-card tr.is-paid { background: #e7f6eb; }
+.insurance-card td button { padding: 4px 6px; }
+.insurance-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.insurance-card label { display: grid; gap: 4px; font-size: .78rem; font-weight: 700; }
+.insurance-card input, .insurance-card select { width: 100%; min-width: 0; box-sizing: border-box; padding: 7px; border: 1px solid #a8c4d4; border-radius: 5px; background: #fff; color: #17344a; font: inherit; }
+.insurance-form-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 820px) { .insurance-layout { grid-template-columns: 1fr; }.insurance-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .insurance-plans-shell { padding: 12px; }.insurance-fields { grid-template-columns: 1fr; }.insurance-summary strong { font-size: 1rem; } }
+html[data-theme="dark"] .insurance-card, html[data-theme="dark"] .insurance-summary article { background: #172b40; border-color: #52708a; color: #e9f3fc; }
+html[data-theme="dark"] .insurance-card h3, html[data-theme="dark"] .insurance-summary strong { color: #f0f8ff; }
+html[data-theme="dark"] .insurance-plan-note, html[data-theme="dark"] .insurance-summary span, html[data-theme="dark"] .insurance-summary small { color: #c4d7e6; }
+html[data-theme="dark"] .insurance-card th { background: #25425d; color: #f0f8ff; }
+html[data-theme="dark"] .insurance-card tr.is-paid { background: #174439; }
+html[data-theme="dark"] .insurance-card td { border-color: #45617a; }
 .car-service-dialog { width: min(1180px, 96vw); max-width: 96vw; max-height: 94vh; padding: 0; border: 0; border-radius: 16px; overflow: auto; }
 .car-service-dialog::backdrop { background: rgba(10, 27, 43, .68); }
 .car-service-shell { box-sizing: border-box; width: 100%; max-width: none; padding: 22px; color: #193d55; }
@@ -6846,8 +6956,6 @@ html[data-theme="dark"] .oil-delivery-cumulative { color: #abc4d8; }
 .oil-delivery-days-cell { cursor: help; }
 .oil-delivery-days-cell:focus-visible { outline: 2px solid #1b6fa6; outline-offset: -2px; }
 
-.bill-balance-transfer-badge, .mobile-grid-transfer-requested { display: block; width: fit-content; max-width: 100%; margin-top: 2px; padding: 1px 4px; border: 1px solid #bd8c23; border-radius: 4px; background: #ffe69a; color: #3d2a07; font-size: .64rem; font-weight: 800; line-height: 1.2; white-space: normal; }
-.mobile-grid-transfer-requested { margin-left: auto; margin-right: auto; }
 
 #budgetPanel .bill-col-available-credit .bill-available-credit { color: #12523a; background: #e8f6ed; border-color: #8bc9a1; font-weight: 800; }
 .budget-panel-admin-mini .bill-col-available-credit { display: none !important; }
@@ -7056,6 +7164,7 @@ html[data-theme="dark"] .heating-boiler-photo summary { color: #d6ecfc; }
 @media (max-width: 700px) { .spending-two-col { grid-template-columns: 1fr; } .spending-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .admin-spending-dialog { padding: 10px; } #adminSpendingBtn { min-height: 40px; } .spending-unlock-form > button { width: 100%; } }
 
 .spending-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.spending-section-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .spending-section-head h3 { margin: 0; }
 #spendingTransactionsDialog { width: min(96vw, 1400px); max-width: none; max-height: 94vh; }
 .spending-transactions-dialog { padding: 14px; }

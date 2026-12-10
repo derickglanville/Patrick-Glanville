@@ -29,6 +29,8 @@ let spendingSearchPayload = null;
 let spendingSearchError = "";
 let spendingSearchRequest = 0;
 let spendingSearchLoading = false;
+let spendingSyncMessage = "";
+let spendingSyncBusy = false;
 let spendingIndexPromise = null;
 const spendingYearCache = new Map();
 const spendingIsLocal = () => window.location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname);
@@ -222,11 +224,12 @@ function renderSpending() {
     <div class="spending-two-col"><section class="spending-card"><h3>Where the direct spending went</h3>${categories.map(row => `<div class="spending-category" ${spendingTip(spendingCategoryTip(row.name, spending))}><span>${spendingEscape(row.name)} ⓘ</span><strong>${spendingMoney(row.total)}</strong><div class="spending-bar"><i style="width:${directTotal ? Math.max(2, row.total / directTotal * 100) : 0}%"></i></div></div>`).join("") || "No direct-spending transactions in this month."}</section>
     <section class="spending-card"><h3>Ways to reduce spending</h3><ul>${recommendations.map((item, index) => `<li ${spendingTip(recommendationTips[index])}>${spendingEscape(item)} ⓘ</li>`).join("")}</ul><label class="spending-target" ${spendingTip("Your editable monthly target for Wells Fargo direct spending only. It is stored in this browser and does not change your Admin bill budget or include credit-card purchases.")}>Monthly direct-spending target ⓘ <input id="spendingTarget" type="number" min="0" step="10" value="${goal || ""}" placeholder="Set a target"></label><p ${spendingTip(remaining == null ? "Enter a monthly direct-spending target to calculate the difference." : `${spendingMoney(goal)} target minus ${spendingMoney(directTotal)} direct spending = ${spendingMoney(remaining)} remaining. Negative means over target.`)}>${remaining == null ? "Set a target to see how much room remains this month." : remaining >= 0 ? `${spendingMoney(remaining)} remains under your target.` : `${spendingMoney(-remaining)} over your target.`}</p><a href="https://www.consumerfinance.gov/owning-a-home/prepare/assess-your-spending/" target="_blank" rel="noopener noreferrer">CFPB spending-tracker guidance ↗</a></section></div>
     ${spendingCardSection()}
-    <section class="spending-card"><div class="spending-section-head"><h3>Wells Fargo transactions</h3><button type="button" id="openSpendingTransactions">Open full grid ↗</button></div><label>Category <select id="spendingCategoryFilter"><option>All</option>${activityCategories.map(name => `<option ${spendingCategoryFilter === name ? "selected" : ""}>${spendingEscape(name)}</option>`).join("")}</select></label><div class="spending-table-wrap">${spendingActivityTable([...filtered].sort((a, b) => b.date.localeCompare(a.date)), "No transactions for this selection. Refresh data if the workbook changed recently.")}</div></section>`;
+    <section class="spending-card"><div class="spending-section-head"><h3>Wells Fargo transactions</h3><div class="spending-section-actions"><button type="button" id="spendingSyncNow" ${spendingSyncBusy ? "disabled" : ""}>${spendingIsLocal() ? "Load latest download & sync" : "Get latest synced data"}</button><button type="button" id="openSpendingTransactions">Open full grid ↗</button></div></div><p class="spending-source">${spendingSyncMessage ? spendingEscape(spendingSyncMessage) : "The home computer checks Downloads every two hours from 9:30 AM to 5:30 PM; use the button to load a new file now."}</p><label>Category <select id="spendingCategoryFilter"><option>All</option>${activityCategories.map(name => `<option ${spendingCategoryFilter === name ? "selected" : ""}>${spendingEscape(name)}</option>`).join("")}</select></label><div class="spending-table-wrap">${spendingActivityTable([...filtered].sort((a, b) => b.date.localeCompare(a.date)), "No transactions for this selection. Sync the workbook if it changed recently.")}</div></section>`;
   spendingBody.querySelector("#spendingPrevMonth").onclick = () => loadSpending(spendingShiftMonth(spendingMonth, -1));
   spendingBody.querySelector("#spendingNextMonth").onclick = () => loadSpending(spendingShiftMonth(spendingMonth, 1));
   spendingBody.querySelector("#spendingMonth").onchange = event => loadSpending(event.target.value);
   spendingBody.querySelector("#spendingRefresh").onclick = refreshSpending;
+  spendingBody.querySelector("#spendingSyncNow").onclick = syncSpendingNow;
   spendingBody.querySelector("#spendingTarget").onchange = event => { localStorage.setItem(goalKey, String(Math.max(0, Number(event.target.value) || 0))); renderSpending(); };
   spendingBody.querySelector("#spendingCategoryFilter").onchange = event => { spendingCategoryFilter = event.target.value; renderSpending(); };
   spendingBody.querySelector("#openSpendingTransactions").onclick = () => { spendingPopupCategory = spendingCategoryFilter; spendingPopupSearch = ""; renderSpendingTransactions(); spendingTransactionsDialog?.showModal(); };
@@ -242,9 +245,10 @@ function renderSpendingTransactions() {
   const rows = all.filter(row => (spendingPopupCategory === "All" || row.category === spendingPopupCategory) &&
     (!spendingPopupSearch || `${row.date} ${row.description} ${row.category}`.toLowerCase().includes(spendingPopupSearch.toLowerCase())))
     .sort((a, b) => b.date.localeCompare(a.date));
-  spendingTransactionsBody.innerHTML = `<div class="spending-popup-controls"><label>Search <input id="spendingPopupSearch" type="search" placeholder="Merchant or description" value="${spendingEscape(spendingPopupSearch)}"></label><label>Category <select id="spendingPopupCategory"><option>All</option>${categories.map(category => `<option ${category === spendingPopupCategory ? "selected" : ""}>${spendingEscape(category)}</option>`).join("")}</select></label></div><p>${spendingEscape(spendingMonth)} · ${rows.length} transactions · ${spendingMoney(rows.reduce((sum, row) => sum + (row.deduct || 0), 0))} deducted · ${spendingMoney(rows.reduce((sum, row) => sum + (row.deposit || 0), 0))} deposited</p><div class="spending-popup-table spending-table-wrap">${spendingActivityTable(rows, "No matching transactions.")}</div>`;
+  spendingTransactionsBody.innerHTML = `<div class="spending-popup-controls"><label>Search <input id="spendingPopupSearch" type="search" placeholder="Merchant or description" value="${spendingEscape(spendingPopupSearch)}"></label><label>Category <select id="spendingPopupCategory"><option>All</option>${categories.map(category => `<option ${category === spendingPopupCategory ? "selected" : ""}>${spendingEscape(category)}</option>`).join("")}</select></label><button type="button" id="spendingPopupSync" ${spendingSyncBusy ? "disabled" : ""}>${spendingIsLocal() ? "Load latest download & sync" : "Get latest synced data"}</button></div><p>${spendingEscape(spendingMonth)} · ${rows.length} transactions · ${spendingMoney(rows.reduce((sum, row) => sum + (row.deduct || 0), 0))} deducted · ${spendingMoney(rows.reduce((sum, row) => sum + (row.deposit || 0), 0))} deposited</p>${spendingSyncMessage ? `<p class="spending-source">${spendingEscape(spendingSyncMessage)}</p>` : ""}<div class="spending-popup-table spending-table-wrap">${spendingActivityTable(rows, "No matching transactions.")}</div>`;
   spendingTransactionsBody.querySelector("#spendingPopupSearch").oninput = event => { const start = event.target.selectionStart; spendingPopupSearch = event.target.value; renderSpendingTransactions(); const input = spendingTransactionsBody.querySelector("#spendingPopupSearch"); input.focus(); input.setSelectionRange(start, start); };
   spendingTransactionsBody.querySelector("#spendingPopupCategory").onchange = event => { spendingPopupCategory = event.target.value; renderSpendingTransactions(); };
+  spendingTransactionsBody.querySelector("#spendingPopupSync").onclick = syncSpendingNow;
 }
 document.querySelector("#closeSpendingTransactionsDialog")?.addEventListener("click", () => spendingTransactionsDialog?.close());
 
@@ -280,6 +284,34 @@ function refreshSpending() {
   spendingIndexPromise = null;
   spendingYearCache.clear();
   loadSpending(spendingMonth);
+}
+
+async function syncSpendingNow() {
+  if (spendingSyncBusy) return;
+  spendingSyncBusy = true;
+  spendingSyncMessage = spendingIsLocal() ? "Syncing the latest workbook..." : "Checking the latest encrypted data...";
+  renderSpending();
+  if (spendingTransactionsDialog?.open) renderSpendingTransactions();
+  try {
+    if (spendingIsLocal()) {
+      const response = await fetch("http://127.0.0.1:8765/spending-sync", { method: "POST", cache: "no-store" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Workbook sync failed.");
+      spendingSyncMessage = result.message || "Workbook synced.";
+    } else spendingSyncMessage = "Loaded the latest data synced from the home computer.";
+    spendingIndexPromise = null;
+    spendingYearCache.clear();
+    await loadSpending(spendingMonth);
+    if (spendingTransactionsDialog?.open) renderSpendingTransactions();
+  } catch (error) {
+    spendingSyncMessage = error instanceof TypeError && spendingIsLocal()
+      ? "Cannot reach the home-computer sync helper. Existing transactions are still shown; restart the Home Heating Oil Gauge Photo Reader task, then try again."
+      : error.message || "Sync failed. Check that the home computer helper is running.";
+  } finally {
+    spendingSyncBusy = false;
+    renderSpending();
+    if (spendingTransactionsDialog?.open) renderSpendingTransactions();
+  }
 }
 
 async function loadSpending(month) {

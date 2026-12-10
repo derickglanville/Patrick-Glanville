@@ -607,9 +607,11 @@ function renderOilDailyUsageDialog() {
 }
 
 function openOilGaugePhotoDialog() {
+  const photoFolder = String.raw`C:\Software Developement\ChatGPT Codex\Patrick Glanville\Home Heating Oil\Tank Level`;
   let dialog = document.querySelector("#oilGaugePhotoDialog");
   if (!dialog) { dialog = document.createElement("dialog"); dialog.id = "oilGaugePhotoDialog"; document.body.append(dialog); }
   dialog.innerHTML = `<div class="oil-daily-head"><div><h2>Read a tank gauge photo</h2><p>Drop or choose a clear photo to read the gauge automatically.</p></div><button type="button" class="icon-button" id="oilPhotoClose" aria-label="Close gauge photo">×</button></div>
+    <p class="oil-photo-folder"><strong>Tank photo folder on the home computer</strong><code>${photoFolder}</code></p>
     <label class="oil-photo-choose" id="oilPhotoDropZone">Drop a gauge photo here or choose a file<input id="oilGaugePhotoFile" type="file" accept="image/jpeg,image/png,image/webp"></label>
     <p class="oil-photo-help">On this computer, the local reader sends the photo to OpenAI for a suggested level. Check the physical gauge before saving. If it cannot read the photo, tap these four points in order: <b>needle pivot</b>, <b>Empty (E)</b>, <b>Full (F)</b>, then <b>needle tip</b>. The photo is not saved to Firebase.</p>
     <div class="oil-photo-stage" id="oilPhotoStage" hidden><div class="oil-photo-image-wrap" id="oilPhotoImageWrap"><img id="oilPhotoImage" alt="Uploaded oil tank gauge"></div></div>

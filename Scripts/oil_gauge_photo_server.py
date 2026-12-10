@@ -6,6 +6,8 @@ this process; the browser receives only the suggested percentage and reason.
 
 import json
 import os
+import subprocess
+import sys
 import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -156,6 +158,25 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"ready": bool(os.environ.get("OPENAI_API_KEY"))})
 
     def do_POST(self):
+        if self.path == "/spending-sync":
+            if self.headers.get("Origin", "null") not in {"null", "http://127.0.0.1:5000", "http://localhost:5000"}:
+                self._json(403, {"error": "Sync is available only on the home computer."})
+                return
+            try:
+                imported = subprocess.run([sys.executable, str(Path(__file__).with_name("import_latest_budget_download.py"))],
+                                          capture_output=True, text=True, timeout=90, check=False)
+                if imported.returncode:
+                    self._json(500, {"error": (imported.stderr or imported.stdout or "Budget download import failed.").strip()[-500:]})
+                    return
+                result = subprocess.run([sys.executable, str(Path(__file__).with_name("sync_spending_to_firebase.py")), "--if-changed"],
+                                        capture_output=True, text=True, timeout=180, check=False)
+                if result.returncode:
+                    self._json(500, {"error": (result.stderr or result.stdout or "Workbook sync failed.").strip()[-500:]})
+                else:
+                    self._json(200, {"message": ((imported.stdout or "").strip() + " " + (result.stdout or "Wells Fargo sync complete.").strip()).strip()[-500:]})
+            except subprocess.TimeoutExpired:
+                self._json(504, {"error": "Workbook sync timed out; try again."})
+            return
         if self.path == "/bill-ai":
             if self.headers.get("Origin", "null") not in ALLOWED_ORIGINS:
                 self._json(403, {"error": "This page is not allowed to request bill analysis."})

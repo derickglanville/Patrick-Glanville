@@ -27,6 +27,7 @@ PHOTO_DIR = ROOT / "Home Heating Oil" / "Tank Level"
 LOG = PHOTO_DIR / "tank-level-sync.log"
 REVIEW_FILE = PHOTO_DIR / "tank-level-review.json"
 EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+SCAN_INTERVAL_SECONDS = 8 * 60 * 60
 CAPACITY_GALLONS = 275
 MODEL = os.environ.get("OIL_GAUGE_VISION_MODEL", "gpt-5.4-mini")
 
@@ -54,7 +55,7 @@ def photo_datetime(path):
     return modified
 
 
-def read_gauge(path):
+def read_gauge(path, allow_medium=False):
     """Use vision only for the physical indicator; reject uncertain readings."""
     from openai import OpenAI
     mime = mimetypes.guess_type(path.name)[0] or "image/jpeg"
@@ -65,8 +66,12 @@ def read_gauge(path):
             "Read this home heating-oil tank gauge. It has a rotating numbered tape "
             "and a small fixed pointer/notch at the BOTTOM edge of the viewing window. "
             "Find that pointer first, then compare its horizontal position with the "
-            "printed fraction marks. Interpolate BETWEEN adjacent marks when the pointer "
-            "falls between them; do not round to the nearest marked fraction. For example, "
+            "printed fraction marks on the moving tape. The small fixed pointer is the "
+            "reading reference; the large printed 1/4 is not itself the pointer. "
+            "Interpolate BETWEEN adjacent marks when the pointer falls between them; "
+            "do not round to the nearest marked fraction. Just left of 1/4 on this "
+            "gauge means slightly LESS than 25%, toward 1/8 (12.5%); just right "
+            "means MORE than 25%, toward 3/8 (37.5%). For example, "
             "two-thirds from 1/4 (25%) toward 3/8 (37.5%) is about 33%. Do not use the "
             "largest printed fraction or the center of the window as the reading. "
             "Return ONLY JSON with keys percent, confidence, and explanation. percent "
@@ -89,13 +94,15 @@ def read_gauge(path):
 
     first = estimate()
     percent = first.get("percent")
-    if first.get("confidence") != "high" or not isinstance(percent, (int, float)) or not 0 <= percent <= 100:
+    allowed = {"high", "medium"} if allow_medium else {"high"}
+    if first.get("confidence") not in allowed or not isinstance(percent, (int, float)) or not 0 <= percent <= 100:
         raise ValueError("Gauge could not be read confidently: %s" % first.get("explanation", "unclear image"))
     second = estimate()
     second_percent = second.get("percent")
-    if second.get("confidence") != "high" or not isinstance(second_percent, (int, float)) or abs(second_percent - percent) > 2:
+    if second.get("confidence") not in allowed or not isinstance(second_percent, (int, float)) or abs(second_percent - percent) > 2:
         raise ValueError("Gauge readings did not agree; review the photo manually")
-    return round((float(percent) + float(second_percent)) / 2, 1), str(first.get("explanation", ""))[:180]
+    caution = "Medium-confidence suggestion; check the physical gauge. " if "medium" in (first.get("confidence"), second.get("confidence")) else ""
+    return round((float(percent) + float(second_percent)) / 2, 1), caution + str(first.get("explanation", ""))[:180]
 
 
 def firestore_value(value):
@@ -188,7 +195,7 @@ def process_photo(path):
     prior = live.get("state", {}).get("homeHeatingOil", {}).get("readings", [])
     if any(item.get("id") == record_id for item in prior):
         return "already saved"
-    percent, explanation = read_gauge(path)
+    percent, explanation = read_gauge(path, allow_medium=True)
     record = {"id": record_id, "date": stamp.strftime("%Y-%m-%d"), "time": stamp.strftime("%H:%M"),
               "percent": percent, "note": "Gauge photo %s: %s" % (source, explanation)}
     result = save_reading(record)
@@ -200,9 +207,10 @@ def confirmed_photo(path, percent):
     if not 0 <= percent <= 100:
         raise ValueError("Level must be a percentage from 0 to 100")
     stamp = photo_datetime(path)
+    relation = "just below the 1/4 mark" if 22 <= percent < 25 else "user-verified fixed-pointer reading"
     record = {"id": "oil-photo-" + hashlib.sha256(path.read_bytes()).hexdigest()[:20],
               "date": stamp.strftime("%Y-%m-%d"), "time": stamp.strftime("%H:%M"),
-              "percent": percent, "note": "Reviewed gauge photo %s: pointer between 1/4 and 3/8; approximately %s%%" % (path.name, percent)}
+              "percent": percent, "note": "Reviewed gauge photo %s: %s; approximately %s%%" % (path.name, relation, percent)}
     result = save_reading(record, allow_update=True, replace_source=path.name)
     try:
         review = json.loads(REVIEW_FILE.read_text(encoding="utf-8"))
@@ -264,4 +272,4 @@ if __name__ == "__main__":
     else:
         while True:
             scan()
-            time.sleep(60)
+            time.sleep(SCAN_INTERVAL_SECONDS)

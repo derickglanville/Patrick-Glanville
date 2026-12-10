@@ -62,8 +62,8 @@ def due_today_entries(entries: Iterable[Dict], today: date) -> List[Dict]:
     return [entry for due, entry in open_dated_entries(entries) if due == today]
 
 
-def email_send_date(due: date) -> date:
-    send_on = due - timedelta(days=1)
+def email_send_date(due: date, advance_days: int = 1) -> date:
+    send_on = due - timedelta(days=advance_days)
     while send_on.weekday() >= 5:
         send_on -= timedelta(days=1)
     return send_on
@@ -74,7 +74,7 @@ def due_email_entries(entries: Iterable[Dict], today: date) -> List[Dict]:
     if today.weekday() >= 5:
         return []
     return [entry for due, entry in open_dated_entries(entries)
-            if email_send_date(due) <= today <= due]
+            if email_send_date(due, int(entry.get("emailAdvanceDays") or 1)) <= today <= due]
 
 
 def build_sms(entries: List[Dict], today: date) -> str:
@@ -92,10 +92,11 @@ def build_email(entries: List[Dict]) -> str:
         due = date.fromisoformat(str(entry["dueDate"]).strip())
         title = str(entry.get("title") or "Untitled note").strip()
         action = str(entry.get("reminder") or entry.get("objective") or "Review in Notes & Reminders.").strip()
+        days = int(entry.get("emailAdvanceDays") or 1)
         lines.extend([f"{title} — due {due.strftime('%A, %B %d, %Y')}",
                       f"Status: {str(entry.get('status') or 'Open').strip()}",
-                      f"Next action: {action}", ""])
-    lines.append("Scheduled one day before the due date; moved to Friday when the reminder day falls on a weekend.")
+                      f"Next action: {action}",
+                      f"Reminder: {days} day{'s' if days != 1 else ''} before due; preceding Friday if that falls on a weekend.", ""])
     return "\n".join(lines)
 
 
@@ -116,6 +117,60 @@ def send_email(message_text: str) -> None:
     send_mail(message_text, EMAIL_RECIPIENT, "Upcoming 3G Notes & Reminders")
 
 
+def homesite_entries(state: Dict) -> List[Dict]:
+    plans = state.get("insurancePlans")
+    if plans is None:
+        # The Admin app seeds this payment plan locally; cover it until the first Firebase save.
+        records = [{"id": "homesite-2026-12", "date": "2026-12-14", "amount": 918.28, "status": "Planned"}]
+        records += [{"id": f"homesite-2027-{month:02d}", "date": f"2027-{month:02d}-14", "amount": 311.08, "status": "Planned"}
+                    for month in range(1, 10)]
+    else:
+        records = ((plans.get("homesite") or {}).get("records") or []) if isinstance(plans, dict) else []
+    entries = []
+    for record in records:
+        if not isinstance(record, dict) or str(record.get("status") or "").lower() != "planned":
+            continue
+        try:
+            due = date.fromisoformat(str(record.get("date") or ""))
+            amount = float(record.get("amount") or 0)
+        except (ValueError, TypeError):
+            continue
+        if amount <= 0:
+            continue
+        entries.append({"id": f"homesite:{record.get('id') or due.isoformat()}",
+                        "title": "Homesite home insurance payment",
+                        "dueDate": due.isoformat(), "status": "Open", "emailAdvanceDays": 3,
+                        "reminder": f"Pay ${amount:,.2f} for Homesite home insurance (through GEICO)."})
+    return entries
+
+
+def yorktown_tax_entries(state: Dict) -> List[Dict]:
+    records = state.get("yorktownTaxes")
+    if records is None:
+        # Match the Admin app's initial unpaid tax records until its first Firebase save.
+        records = [
+            {"id": "school-2026-jan", "type": "school", "description": "School tax 2026", "amount": 4275.12, "dueDate": "2027-01-31", "paidDate": ""},
+            {"id": "property-2027", "type": "property", "description": "Property tax 2027", "amount": 5033.12, "dueDate": "2027-04-30", "paidDate": ""},
+        ]
+    entries = []
+    for record in records if isinstance(records, list) else []:
+        if not isinstance(record, dict) or str(record.get("paidDate") or "").strip():
+            continue
+        try:
+            due = date.fromisoformat(str(record.get("dueDate") or "").strip())
+            amount = float(record.get("amount") or 0)
+        except (ValueError, TypeError):
+            continue
+        if amount <= 0:
+            continue
+        description = str(record.get("description") or "Yorktown tax").strip()
+        entries.append({"id": f"yorktown-tax:{record.get('id') or due.isoformat()}",
+                        "title": description, "dueDate": due.isoformat(),
+                        "status": "Open", "emailAdvanceDays": 7,
+                        "reminder": f"Pay ${amount:,.2f} for {description}. Review Yorktown Taxes in Admin."})
+    return entries
+
+
 def load_entries(state_file: str = "") -> List[Dict]:
     if state_file:
         payload = json.loads(Path(state_file).read_text(encoding="utf-8"))
@@ -123,7 +178,7 @@ def load_entries(state_file: str = "") -> List[Dict]:
     else:
         payload = fetch_tracker_state("admin-glanville")
         state = payload.get("state") or {}
-    return state.get("adminNotesReminders") or []
+    return (state.get("adminNotesReminders") or []) + homesite_entries(state) + yorktown_tax_entries(state)
 
 
 def reminder_key(channel: str, entry: Dict) -> str:
