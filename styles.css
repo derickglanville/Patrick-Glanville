@@ -7149,6 +7149,8 @@ html[data-theme="dark"] .heating-boiler-photo summary { color: #d6ecfc; }
 .spending-card h3 small { display: block; font-size: .72rem; font-weight: 400; }
 .spending-card li { margin: 0 0 8px; }
 .spending-category { display: grid; grid-template-columns: 1fr auto; gap: 4px; margin: 7px 0; }
+.spending-custom-heading { margin: 15px 0 6px; font-size: .83rem; color: #415d70; }
+.spending-custom-category small { grid-column: 1 / -1; color: #607589; }
 .spending-bar { grid-column: 1 / -1; height: 7px; border-radius: 8px; background: #e2edf3; overflow: hidden; }
 .spending-bar i { display: block; height: 100%; background: #2080a4; }
 .spending-table-wrap { max-height: 330px; overflow: auto; }
