@@ -5379,6 +5379,19 @@ body[data-device-layout="compact"] .budget-panel-popout .budget-bill-list-simple
 .cellphone-bill-analysis h3 { margin: 0 0 8px; color: #173a63; }
 .cellphone-bill-analysis p { margin: 8px 0; line-height: 1.45; }
 
+.verizon-discount-verified { margin: 12px 0; padding: 12px; border: 1px solid #9bc7aa; border-radius: 8px; background: #f2fbf5; }
+.verizon-discount-verified h4 { margin: 0 0 10px; color: #14532d; }
+.verizon-discount-verified p { margin: 9px 0 0; line-height: 1.45; }
+.verizon-discount-impact { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.verizon-discount-impact article { display: grid; gap: 3px; padding: 10px; border: 1px solid #b6d8c0; border-radius: 7px; background: #fff; }
+.verizon-discount-impact span { color: #315d46; font-size: .8rem; font-weight: 700; }
+.verizon-discount-impact strong { color: #14532d; font-size: 1.15rem; }
+.verizon-discount-impact small { color: #526981; }
+.verizon-manual-discounts { margin-top: 12px; }
+.verizon-manual-discounts summary { cursor: pointer; font-weight: 800; color: #1e4d7a; }
+.verizon-manual-discounts > p { color: #526981; font-size: .86rem; }
+@media (max-width: 760px) { .verizon-discount-impact { grid-template-columns: 1fr; } }
+
 .cellphone-review-tabs { display: flex; gap: 6px; margin: 0 0 12px; padding: 5px; overflow-x: auto; border: 1px solid #cbd8e8; border-radius: 8px; background: #eef4fa; }
 .cellphone-review-tab { flex: 0 0 auto; min-height: 34px; padding: 0 12px; border: 1px solid transparent; border-radius: 6px; color: #355a82; background: transparent; font-size: .82rem; font-weight: 800; }
 .cellphone-review-tab[aria-selected="true"] { color: #fff; border-color: #1d6fb8; background: #1d6fb8; box-shadow: 0 1px 2px rgba(21, 94, 154, .2); }

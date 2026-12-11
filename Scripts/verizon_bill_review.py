@@ -1,7 +1,7 @@
 """Read the newest local Verizon PDF and explain its itemized bill changes."""
 
 import re
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from pypdf import PdfReader
@@ -20,6 +20,41 @@ BUCKETS = (
 MONEY = r"(-?\$[\d,]+\.\d{2})"
 CALL = re.compile(r"^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+\d{1,2}:\d{2}\s+(?:AM|PM)\b")
 PHONE = re.compile(r"^\d{3}-\d{3}-\d{4}(?:\s+\([^)]*\))?$")
+DISCOUNT_TYPES = (
+    ("Six-month loyalty 25%", r"Loyalty 25% discount for 6 MO", "expiring"),
+    ("Hotspot perk 50%", r"HotSpot Perk 50% off 6 months", "expiring"),
+    ("Auto Pay and paper-free", r"Auto Pay and paper-free billing discount", "conditional"),
+    ("55+ account loyalty", r"55\+ LOYALTY \$20 DISC 4\+ PHONES", "account"),
+    ("Tablet and watch access", r"50% access fee discount from \d{3}-\d{3}-\d{4}", "access"),
+    ("Mobile + Home perk", r"Mobile \+ Home Perk Credit", "perk"),
+    ("Device promotional credits", r"(?:Device Promo - Get|Device Promotional Credit|Trade-In Device Promo Credit)", "device"),
+)
+
+
+def discount_summary(lines):
+    grouped = {}
+    for index, line in enumerate(lines):
+        for name, pattern, kind in DISCOUNT_TYPES:
+            match = re.fullmatch(pattern + r"\s+" + MONEY, line, re.I)
+            if not match or cents(match[1]) >= 0:
+                continue
+            expiry = ""
+            if kind == "expiring":
+                for following in lines[index + 1:index + 5]:
+                    date_match = re.search(r"\(Expires\s+([A-Za-z]+\s+\d{1,2},\s+\d{4})\)", following, re.I)
+                    if date_match:
+                        expiry = datetime.strptime(date_match[1], "%b %d, %Y").date().isoformat()
+                        break
+            key = (name, expiry)
+            item = grouped.setdefault(key, {"name": name, "kind": kind, "expires": expiry, "monthlySavingsCents": 0, "lines": 0})
+            item["monthlySavingsCents"] += -cents(match[1])
+            item["lines"] += 1
+            break
+    discounts = [{"name": item["name"], "kind": item["kind"], "expires": item["expires"],
+                  "monthlySavings": item["monthlySavingsCents"] / 100, "lines": item["lines"]}
+                 for item in grouped.values()]
+    total = sum(item["monthlySavingsCents"] for item in grouped.values())
+    return discounts, total / 100
 
 
 def line_charges(lines, total):
@@ -97,6 +132,7 @@ def read_bill(path):
             detail_pages.append(text)
     lines = [line.strip() for text in detail_pages for line in text.splitlines()]
     line_items, account_wide = line_charges(lines, total)
+    discounts, monthly_discount_savings = discount_summary(lines)
     buckets = {}
     for label, heading in BUCKETS:
         amounts = [cents(match[1]) for line in lines if (match := re.fullmatch(re.escape(heading) + r"\s+" + MONEY, line))]
@@ -131,6 +167,8 @@ def read_bill(path):
         "perks": perks,
         "lineItems": line_items,
         "accountWide": account_wide,
+        "discounts": discounts,
+        "monthlyDiscountSavings": monthly_discount_savings,
     }
 
 

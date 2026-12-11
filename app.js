@@ -396,7 +396,16 @@ function getVerizonDiscountReminders() {
   return result;
 }
 
-function renderVerizonDiscountReminders() {
+function renderVerifiedVerizonDiscounts(analysis) {
+  if (!Array.isArray(analysis?.discounts)) return `<div class="verizon-discount-verified"><h4>Verified statement discounts</h4><p>Process the selected bill on the home computer to calculate current savings and expiration impact from its PDF.</p></div>`;
+  const discounts = analysis.discounts;
+  const expiring = discounts.filter(item => item.expires);
+  const expiringSavings = expiring.reduce((sum, item) => sum + Number(item.monthlySavings || 0), 0);
+  const projected = Number(analysis.total || 0) + expiringSavings;
+  return `<div class="verizon-discount-verified"><h4>Verified discounts · ${escapeHtml(analysis.fileName || "selected PDF")}</h4><div class="verizon-discount-impact"><article><span>Discounts and credits on this bill</span><strong>${escapeHtml(formatCurrency(analysis.monthlyDiscountSavings || 0))}/month</strong><small>Includes service, perk, access, and device credits listed below.</small></article><article><span>Discounts with stated May end dates</span><strong>${escapeHtml(formatCurrency(expiringSavings))}/month</strong><small>Request renewal or replacement before the dates shown.</small></article><article><span>Bill if those dated discounts end</span><strong>${escapeHtml(formatCurrency(projected))}</strong><small>Compared with ${escapeHtml(formatCurrency(analysis.total || 0))} now; assumes all other charges stay the same.</small></article></div><div class="cellphone-billing-table-wrap"><table class="cellphone-billing-table"><thead><tr><th>Discount or credit</th><th>Saved on this bill</th><th>Lines</th><th>Stated end date</th></tr></thead><tbody>${discounts.map(item => `<tr><td>${escapeHtml(item.name)}</td><td>${escapeHtml(formatCurrency(item.monthlySavings || 0))}</td><td>${escapeHtml(String(item.lines || 1))}</td><td>${item.expires ? escapeHtml(formatScheduleDate(item.expires)) : "Not stated on PDF"}</td></tr>`).join("")}</tbody><tfoot><tr><th scope="row">Total identified savings</th><td>${escapeHtml(formatCurrency(analysis.monthlyDiscountSavings || 0))}</td><td colspan="2">This statement only</td></tr></tfoot></table></div><p><strong>Action:</strong> Contact Verizon before the six-month loyalty discount expires to request renewal or a replacement offer. The home computer’s email reminder task checks the latest PDF and sends alerts 30, 14, 7, and 1 day before each stated end date.</p><p class="cellphone-billing-note">Only discounts with an explicit end date in the PDF are included in the projected increase. Taxes, usage, and plan changes may alter the actual future bill.</p></div>`;
+}
+
+function renderVerizonDiscountReminders(analysis) {
   const data = getVerizonDiscountReminders();
   const rows = [["loyalty", "Loyalty"], ["paperFree", "Paper-free billing / Auto Pay"], ["military", "Military"], ["senior", "Senior"], ["fiosMobile", "Fios / Mobile"]];
   const editing = editingVerizonDiscountReminders;
@@ -405,12 +414,14 @@ function renderVerizonDiscountReminders() {
     : escapeHtml(value);
   const formatAmount = amount => /^\d+(?:\.\d+)?$/.test(amount) ? formatCurrency(Number(amount)) : amount;
   return `<section class="verizon-discount-reminders cellphone-review-tab-panel" data-cellphone-review-tab-panel="discounts" aria-labelledby="verizonDiscountReminderTitle"${selectedVerizonReviewTab === "discounts" ? "" : " hidden"}>
-    <div class="verizon-discount-reminders-head"><div><span>Monthly payment control</span><h3 id="verizonDiscountReminderTitle">Verizon Discounts &amp; Reminders</h3><p>Review each statement before payment. Update discounts and follow-up actions when Verizon confirms a change.</p></div><button type="button" id="editVerizonDiscountRemindersBtn" class="ghost">${editing ? "Cancel" : "Edit discounts"}</button></div>
+    <div class="verizon-discount-reminders-head"><div><span>Monthly payment control</span><h3 id="verizonDiscountReminderTitle">Verizon Discounts &amp; Reminders</h3><p>Bill-derived savings and expiration impact appear first. Manual targets and notes are below.</p></div><button type="button" id="editVerizonDiscountRemindersBtn" class="ghost">${editing ? "Cancel" : "Edit manual notes"}</button></div>
+    ${renderVerifiedVerizonDiscounts(analysis)}
+    <details class="verizon-manual-discounts"${editing ? " open" : ""}><summary>Manual payment targets and follow-up notes</summary><p>These entries are manually maintained and may differ from the selected PDF. The verified figures above come directly from the bill.</p>
     <form id="verizonDiscountRemindersForm">
       <div class="verizon-payment-targets"><article><span>Current payment target</span><strong>${editing ? `<input name="currentPayment" type="number" min="0" step="0.01" value="${data.currentPayment}" required>` : escapeHtml(formatCurrency(data.currentPayment))}</strong><small>Confirm the bill matches before paying.</small></article><article><span>Next payment target</span><strong>${editing ? `<input name="nextPayment" type="number" min="0" step="0.01" value="${data.nextPayment}" required>` : escapeHtml(formatCurrency(data.nextPayment))}</strong><small>Investigate any increase before the due date.</small></article></div>
       <div class="cellphone-billing-table-wrap"><table class="cellphone-billing-table verizon-discount-table"><thead><tr><th>Discount</th><th>Date</th><th>Value</th><th>Status</th><th>Monthly reminder / next action</th></tr></thead><tbody>${rows.map(([key, label]) => `<tr><td><strong>${escapeHtml(label)}</strong></td><td>${editing ? `<input type="date" data-verizon-discount="${key}" data-verizon-field="date" value="${data[key].date}" aria-label="${escapeAttribute(`${label} date`)}">` : escapeHtml(data[key].date ? formatScheduleDate(data[key].date) : "—")}</td><td>${cell(key, "amount", editing ? data[key].amount : formatAmount(data[key].amount))}</td><td>${cell(key, "status", data[key].status)}</td><td>${cell(key, "action", data[key].action)}${!editing && key === "military" ? ` <a href="https://www.id.me/" target="_blank" rel="noopener noreferrer">Open ID.me</a>` : ""}</td></tr>`).join("")}</tbody></table></div>
       ${editing ? '<button type="submit" class="primary">Save discounts</button>' : ""}
-    </form><p class="verizon-discount-reminder-note"><strong>Monthly checklist:</strong> compare the bill with the ${escapeHtml(formatCurrency(data.nextPayment))} target; verify the ${escapeHtml(data.paperFree.amount)} discount on each eligible line; and follow up on the loyalty discount before it ends.</p>
+    </form><p class="verizon-discount-reminder-note"><strong>Monthly checklist:</strong> compare the bill with the ${escapeHtml(formatCurrency(data.nextPayment))} manual target; verify the ${escapeHtml(data.paperFree.amount)} discount on each eligible line; and follow up on the loyalty discount before it ends.</p></details>
   </section>`;
 }
 const VERIZON_LINE_ADDITION_HISTORY = [
@@ -9773,7 +9784,7 @@ function renderCellphoneBillingHistoryDialog() {
     ${buildHistoryLineChart(billHistory.map(point => ({ label: formatBudgetMonthLabel(point.month).slice(0, 3), value: point.total })), "Verizon monthly bill history")}
     <section class="cellphone-billing-insight"><h3>Selected-bill review</h3><p>${escapeHtml(selectedBill.note)}</p><p class="cellphone-billing-note">This is a comparison workspace. The selected statement data is read from the local PDF record and does not change the Admin bill budget.</p></section>
     </div>
-    ${renderVerizonDiscountReminders()}
+    ${renderVerizonDiscountReminders(analysis)}
     <section class="cellphone-switch-analysis cellphone-review-tab-panel" data-cellphone-review-tab-panel="att" aria-labelledby="attSwitchAnalysisTitle"${selectedVerizonReviewTab === "att" ? "" : " hidden"}>
       <div class="cellphone-switch-analysis-head"><div><span>Decision support</span><h3 id="attSwitchAnalysisTitle">Potential AT&amp;T switch validation</h3><p>Started ${escapeHtml(ATT_SWITCH_VALIDATION.started)} after a sales approach at ${escapeHtml(ATT_SWITCH_VALIDATION.location)}. This review does not complete, cancel, or change either carrier account.</p></div><strong class="cellphone-switch-pending">Written terms needed</strong></div>
       <div class="cellphone-switch-assessment"><strong>Initial assessment</strong><p>${escapeHtml(ATT_SWITCH_VALIDATION.assessment)}</p></div>
@@ -9807,7 +9818,7 @@ function renderCellphoneBillingHistoryDialog() {
     selectedVerizonPdfFile = null;
     selectedVerizonPdfMonth = "";
     renderCellphoneBillingHistoryDialog();
-    if (!state.verizonBillReviews?.[selectedVerizonBillingMonth]) processVerizonBill(selectedVerizonBillingMonth);
+    if (!Array.isArray(state.verizonBillReviews?.[selectedVerizonBillingMonth]?.discounts)) processVerizonBill(selectedVerizonBillingMonth);
   });
   cellphoneBillingHistoryBody.querySelectorAll("[data-verizon-month-step]").forEach(button => {
     button.addEventListener("click", () => {
@@ -9817,7 +9828,7 @@ function renderCellphoneBillingHistoryDialog() {
       selectedVerizonPdfFile = null;
       selectedVerizonPdfMonth = "";
       renderCellphoneBillingHistoryDialog();
-      if (!state.verizonBillReviews?.[selectedVerizonBillingMonth]) processVerizonBill(selectedVerizonBillingMonth);
+      if (!Array.isArray(state.verizonBillReviews?.[selectedVerizonBillingMonth]?.discounts)) processVerizonBill(selectedVerizonBillingMonth);
     });
   });
   cellphoneBillingHistoryBody.querySelectorAll("[data-cellphone-review-tab]").forEach(button => {
@@ -9855,7 +9866,7 @@ function renderCellphoneBillingHistoryDialog() {
       selectedVerizonPdfFile = null;
       selectedVerizonPdfMonth = "";
       renderCellphoneBillingHistoryDialog();
-      if (!state.verizonBillReviews?.[selectedVerizonBillingMonth]) processVerizonBill(selectedVerizonBillingMonth);
+      if (!Array.isArray(state.verizonBillReviews?.[selectedVerizonBillingMonth]?.discounts)) processVerizonBill(selectedVerizonBillingMonth);
     };
     row.addEventListener("click", selectBill);
     row.addEventListener("keydown", event => {
@@ -10013,6 +10024,7 @@ function openCellphoneBillingHistory() {
   if (!isAdminClient() || !cellphoneBillingHistoryDialog) return;
   renderCellphoneBillingHistoryDialog();
   cellphoneBillingHistoryDialog.showModal();
+  if (!Array.isArray(state.verizonBillReviews?.[selectedVerizonBillingMonth]?.discounts)) processVerizonBill(selectedVerizonBillingMonth);
 }
 
 function openAdminNotesReminders() {
