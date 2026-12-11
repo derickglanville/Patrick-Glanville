@@ -7136,6 +7136,7 @@ html[data-theme="dark"] .heating-boiler-photo summary { color: #d6ecfc; }
 .spending-controls label, .spending-target { display: grid; gap: 4px; font-weight: 700; }
 .spending-controls input, .spending-target input { padding: 8px; border: 1px solid #aac3d7; border-radius: 6px; }
 .spending-source, .spending-method { color: #415d70; font-size: .88rem; }
+.spending-file-location { overflow-wrap: anywhere; }
 .spending-error { padding: 10px; border: 1px solid #d49b72; border-radius: 7px; background: #fff2e8; color: #713b20; }
 .spending-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
 .spending-metrics > div { padding: 11px; border: 1px solid #b5d0e2; border-radius: 8px; background: #edf6fc; }

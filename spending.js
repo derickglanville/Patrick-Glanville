@@ -9,6 +9,20 @@ const spendingTransactionsBody = document.querySelector("#spendingTransactionsBo
 const spendingMoney = value => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(value) || 0);
 const spendingEscape = value => String(value ?? "").replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character]));
 const spendingTip = explanation => `title="${spendingEscape(explanation)}" tabindex="0"`;
+const spendingWorkbookPath = "C:\\Software Developement\\ChatGPT Codex\\Patrick Glanville\\Spending Data\\Budget-New.xlsx";
+function spendingUpdatedTime(value) {
+  if (!value) return "Local workbook connection needed";
+  const stamp = String(value);
+  // The local reader has historically returned a wall-clock time without an offset.
+  const local = stamp.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?!.*(?:Z|[+-]\d{2}:?\d{2})$)/);
+  if (local) {
+    const hour = Number(local[4]);
+    return `${local[2]}/${local[3]}/${local[1]} ${String(hour % 12 || 12).padStart(2, "0")}:${local[5]} ${hour < 12 ? "AM" : "PM"}`;
+  }
+  const date = new Date(stamp);
+  if (Number.isNaN(date.getTime())) return stamp;
+  return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "2-digit", day: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true }).format(date);
+}
 
 const spendingCardObserver = new MutationObserver(() => {
   for (const heading of spendingBody.querySelectorAll(".spending-card h3")) {
@@ -255,7 +269,7 @@ function renderSpending() {
     "Other / review contains positive Wells Fargo deductions that did not match a category keyword. Open the transaction table to inspect them."
   ];
   spendingBody.innerHTML = `<div class="spending-controls"><button type="button" id="spendingPrevMonth" class="ghost" ${spendingMonth <= spendingMonthWindow().first ? "disabled" : ""}>← Previous</button><label>Month <input id="spendingMonth" type="month" min="${spendingMonthWindow().first}" max="${spendingMonthWindow().last}" value="${spendingMonth}"></label><button type="button" id="spendingNextMonth" class="ghost" ${spendingMonth >= spendingMonthWindow().last ? "disabled" : ""}>Next →</button><button type="button" id="spendingRefresh" class="ghost">Refresh data</button><button type="button" id="spendingSyncNow" ${spendingSyncBusy ? "disabled" : ""}>${spendingIsLocal() ? "Load latest download & sync" : "Get latest synced data"}</button></div>
-    <p class="spending-source">Source: <strong>Budget-New.xlsx → Wells Fargo</strong> · ${spendingPayload?.updatedAt ? `Workbook updated ${spendingEscape(spendingPayload.updatedAt.replace("T", " "))}` : "Local workbook connection needed"}. Only this worksheet is included for now.</p>
+    <p class="spending-source">Source: <strong>Budget-New.xlsx → Wells Fargo</strong> · ${spendingPayload?.updatedAt ? `Workbook updated ${spendingEscape(spendingUpdatedTime(spendingPayload.updatedAt))}` : "Local workbook connection needed"}. Only this worksheet is included for now.<br>Home computer file: <span class="spending-file-location">${spendingEscape(spendingWorkbookPath)}</span></p>
     ${spendingSyncMessage ? `<p class="spending-source" role="status">${spendingEscape(spendingSyncMessage)}</p>` : ""}
     ${spendingSearchView()}
     ${spendingError ? `<p class="spending-error">${spendingEscape(spendingError)} The local workbook reader must be running on this computer; earlier bank data is unavailable on remote devices.</p>` : ""}
