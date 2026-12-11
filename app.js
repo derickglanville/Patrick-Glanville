@@ -9719,9 +9719,9 @@ function renderCellphoneBillingHistoryDialog() {
     <p class="cellphone-bill-process-status" aria-live="polite">${escapeHtml(verizonBillProcessStatus)}</p>
     <nav class="cellphone-review-tabs" aria-label="Verizon bill review sections">${[
       ["monthly", "Monthly Bill"],
+      ["planning", "Account Planning"],
       ["discounts", "Discounts & Reminders"],
       ["att", "AT&T Cancellation"],
-      ["planning", "Account Planning"],
       ["notes", "Notes"]
     ].map(([id, label]) => `<button type="button" class="cellphone-review-tab" data-cellphone-review-tab="${id}" role="tab" aria-selected="${selectedVerizonReviewTab === id}">${label}</button>`).join("")}</nav>
     <div class="cellphone-review-tab-panel" data-cellphone-review-tab-panel="monthly"${selectedVerizonReviewTab === "monthly" ? "" : " hidden"}>
