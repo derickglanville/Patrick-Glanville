@@ -10,6 +10,80 @@ const spendingMoney = value => new Intl.NumberFormat("en-US", { style: "currency
 const spendingEscape = value => String(value ?? "").replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character]));
 const spendingTip = explanation => `title="${spendingEscape(explanation)}" tabindex="0"`;
 const spendingWorkbookPath = "C:\\Software Developement\\ChatGPT Codex\\Patrick Glanville\\Spending Data\\Budget-New.xlsx";
+const spendingCategoryDocument = "admin-glanville-spending-categories";
+const spendingBaseCategories = ["Groceries", "Dining", "Transportation", "Utilities and subscriptions", "Medical", "Shopping and home", "Other / review", "Credit-card and loan payments", "Own-account transfer", "Deposit / other"];
+let spendingCategorySettings = { categories: [], overrides: {} };
+let spendingCategoryBusy = false;
+async function spendingCategoryKey(row) {
+  const source = JSON.stringify([row.date, row.description, Number(row.deposit) || 0, Number(row.deduct) || 0]);
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source));
+  return [...new Uint8Array(bytes)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+function spendingCategoryKind(row, category) {
+  if (!(row.deduct > 0)) return "deposit";
+  if (category === "Own-account transfer") return "transfer";
+  if (category === "Credit-card and loan payments") return "debt";
+  return "spending";
+}
+async function spendingApplyCategories(payload) {
+  if (!payload?.transactions) return payload;
+  await Promise.all(payload.transactions.map(async row => {
+    row.categoryKey = await spendingCategoryKey(row);
+    row.originalCategory ??= row.category;
+    row.category = spendingCategorySettings.overrides[row.categoryKey] || row.originalCategory;
+    row.kind = spendingCategoryKind(row, row.category);
+  }));
+  return payload;
+}
+async function spendingLoadCategories() {
+  const client = await window.__firebaseInitPromise;
+  if (!client?.db) throw new Error("Firebase is not connected; category changes cannot be saved.");
+  const reference = client.doc(client.db, "tracker_state", spendingCategoryDocument);
+  const snapshot = await client.getDocFromServer(reference);
+  const data = snapshot.exists() ? snapshot.data() : {};
+  spendingCategorySettings = { categories: Array.isArray(data.categories) ? data.categories : [], overrides: data.overrides && typeof data.overrides === "object" ? data.overrides : {} };
+}
+function spendingCategoryChoices(selected) {
+  const categories = [...new Set([...spendingBaseCategories, ...spendingCategorySettings.categories, selected])].filter(Boolean).sort((a, b) => a.localeCompare(b));
+  return `${categories.map(category => `<option value="${spendingEscape(category)}" ${selected === category ? "selected" : ""}>${spendingEscape(category)}</option>`).join("")}<option value="__new__">+ Add new category…</option>`;
+}
+async function spendingChangeCategory(select) {
+  if (spendingCategoryBusy) return;
+  const key = select.dataset.categoryKey;
+  const previous = select.dataset.previousCategory;
+  let category = select.value;
+  if (category === "__new__") {
+    category = (prompt("New spending category name:") || "").trim().replace(/\s+/g, " ");
+    if (!category) { select.value = previous; return; }
+    if (category.length > 60) { alert("Use a category name of 60 characters or less."); select.value = previous; return; }
+  }
+  if (category === previous) return;
+  spendingCategoryBusy = true;
+  select.disabled = true;
+  try {
+    const client = await window.__firebaseInitPromise;
+    if (!client?.db) throw new Error("Firebase is not connected.");
+    const reference = client.doc(client.db, "tracker_state", spendingCategoryDocument);
+    const saved = await client.runTransaction(client.db, async transaction => {
+      const snapshot = await transaction.get(reference);
+      const data = snapshot.exists() ? snapshot.data() : {};
+      const categories = [...new Set([...(Array.isArray(data.categories) ? data.categories : []), category])];
+      const overrides = { ...(data.overrides || {}), [key]: category };
+      transaction.set(reference, { categories, overrides, updatedAt: new Date().toISOString() });
+      return { categories, overrides };
+    });
+    spendingCategorySettings = saved;
+    await Promise.all([spendingApplyCategories(spendingPayload), spendingApplyCategories(spendingSearchPayload)]);
+    spendingSyncMessage = `Category saved as ${category}.`;
+  } catch (error) {
+    spendingSyncMessage = `Category was not saved: ${error.message || "Try again."}`;
+    select.value = previous;
+  } finally {
+    spendingCategoryBusy = false;
+    renderSpending();
+    if (spendingTransactionsDialog?.open) renderSpendingTransactions();
+  }
+}
 function spendingUpdatedTime(value) {
   if (!value) return "Local workbook connection needed";
   const stamp = String(value);
@@ -61,7 +135,12 @@ spendingBody?.addEventListener("click", event => {
 });
 
 function spendingActivityTable(rows, emptyMessage) {
-  return `<table class="spending-activity-table"><thead><tr><th>Date</th><th>Bank description</th><th>Category</th><th>Deposit</th><th>Deduct</th><th>Balance</th></tr></thead><tbody>${rows.map(row => `<tr><td>${spendingEscape(row.date)}</td><td ${spendingTip(row.description)}>${spendingEscape(row.description)}</td><td>${spendingEscape(row.category)}</td><td>${row.deposit > 0 ? spendingMoney(row.deposit) : "—"}</td><td>${row.deduct > 0 ? spendingMoney(row.deduct) : "—"}</td><td ${spendingTip(row.balanceAnchor ? "Confirmed balance after this transaction. Later balances add deposits and subtract deductions from this point." : row.confirmedRunningBalance != null ? "Calculated from the confirmed balance and subsequent transactions." : "Before the confirmed balance; no balance is inferred.")}>${row.confirmedRunningBalance == null ? "—" : spendingMoney(row.confirmedRunningBalance)}${row.balanceAnchor ? " ✓" : ""}</td></tr>`).join("") || `<tr><td colspan="6">${spendingEscape(emptyMessage)}</td></tr>`}</tbody></table>`;
+  return `<table class="spending-activity-table"><thead><tr><th>Date</th><th>Bank description</th><th>Category</th><th>Deposit</th><th>Deduct</th><th>Balance</th></tr></thead><tbody>${rows.map(row => `<tr><td>${spendingEscape(row.date)}</td><td ${spendingTip(row.description)}>${spendingEscape(row.description)}</td><td><select class="spending-row-category" aria-label="Category for ${spendingEscape(row.description)}" data-category-key="${spendingEscape(row.categoryKey || "")}" data-previous-category="${spendingEscape(row.category)}">${spendingCategoryChoices(row.category)}</select></td><td>${row.deposit > 0 ? spendingMoney(row.deposit) : "—"}</td><td>${row.deduct > 0 ? spendingMoney(row.deduct) : "—"}</td><td ${spendingTip(row.balanceAnchor ? "Confirmed balance after this transaction. Later balances add deposits and subtract deductions from this point." : row.confirmedRunningBalance != null ? "Calculated from the confirmed balance and subsequent transactions." : "Before the confirmed balance; no balance is inferred.")}>${row.confirmedRunningBalance == null ? "—" : spendingMoney(row.confirmedRunningBalance)}${row.balanceAnchor ? " ✓" : ""}</td></tr>`).join("") || `<tr><td colspan="6">${spendingEscape(emptyMessage)}</td></tr>`}</tbody></table>`;
+}
+for (const container of [spendingBody, spendingTransactionsBody]) {
+  container?.addEventListener("change", event => {
+    if (event.target.matches(".spending-row-category")) spendingChangeCategory(event.target);
+  });
 }
 function spendingCategoryTip(name, transactions) {
   const matched = transactions.filter(row => row.category === name).sort((a, b) => b.amount - a.amount);
@@ -278,7 +357,7 @@ function renderSpending() {
     <div class="spending-two-col"><section class="spending-card"><h3>Where the direct spending went</h3>${categories.map(row => `<div class="spending-category" ${spendingTip(spendingCategoryTip(row.name, spending))}><span>${spendingEscape(row.name)} ⓘ</span><strong>${spendingMoney(row.total)}</strong><div class="spending-bar"><i style="width:${directTotal ? Math.max(2, row.total / directTotal * 100) : 0}%"></i></div></div>`).join("") || "No direct-spending transactions in this month."}</section>
     <section class="spending-card"><h3>Ways to reduce spending</h3><ul>${recommendations.map((item, index) => `<li ${spendingTip(recommendationTips[index])}>${spendingEscape(item)} ⓘ</li>`).join("")}</ul><label class="spending-target" ${spendingTip("Your editable monthly target for Wells Fargo direct spending only. It is stored in this browser and does not change your Admin bill budget or include credit-card purchases.")}>Monthly direct-spending target ⓘ <input id="spendingTarget" type="number" min="0" step="10" value="${goal || ""}" placeholder="Set a target"></label><p ${spendingTip(remaining == null ? "Enter a monthly direct-spending target to calculate the difference." : `${spendingMoney(goal)} target minus ${spendingMoney(directTotal)} direct spending = ${spendingMoney(remaining)} remaining. Negative means over target.`)}>${remaining == null ? "Set a target to see how much room remains this month." : remaining >= 0 ? `${spendingMoney(remaining)} remains under your target.` : `${spendingMoney(-remaining)} over your target.`}</p><a href="https://www.consumerfinance.gov/owning-a-home/prepare/assess-your-spending/" target="_blank" rel="noopener noreferrer">CFPB spending-tracker guidance ↗</a></section></div>
     ${spendingCardSection()}
-    <section class="spending-card"><div class="spending-section-head"><h3>Wells Fargo transactions</h3><div class="spending-section-actions"><button type="button" id="openSpendingTransactions">Open full grid ↗</button></div></div><p class="spending-source">${spendingSyncMessage ? spendingEscape(spendingSyncMessage) : "The home computer checks Downloads every two hours from 9:30 AM to 5:30 PM; use the button above to load a new file now."}</p><label>Category <select id="spendingCategoryFilter"><option>All</option>${activityCategories.map(name => `<option ${spendingCategoryFilter === name ? "selected" : ""}>${spendingEscape(name)}</option>`).join("")}</select></label><div class="spending-table-wrap">${spendingActivityTable([...filtered].sort((a, b) => b.date.localeCompare(a.date)), "No transactions for this selection. Sync the workbook if it changed recently.")}</div></section>`;
+    <section class="spending-card"><div class="spending-section-head"><h3>Wells Fargo transactions</h3><div class="spending-section-actions"><button type="button" id="openSpendingTransactions">Open full grid ↗</button></div></div><p class="spending-source">${spendingSyncMessage ? spendingEscape(spendingSyncMessage) : "The home computer checks Downloads every two hours from 9:30 AM to 5:30 PM; use the button above to load a new file now."}</p><label>Category <select id="spendingCategoryFilter"><option>All</option>${activityCategories.map(name => `<option value="${spendingEscape(name)}" ${spendingCategoryFilter === name ? "selected" : ""}>${spendingEscape(name)}</option>`).join("")}</select></label><div class="spending-table-wrap">${spendingActivityTable([...filtered].sort((a, b) => b.date.localeCompare(a.date)), "No transactions for this selection. Sync the workbook if it changed recently.")}</div></section>`;
   spendingBody.querySelector("#spendingPrevMonth").onclick = () => loadSpending(spendingShiftMonth(spendingMonth, -1));
   spendingBody.querySelector("#spendingNextMonth").onclick = () => loadSpending(spendingShiftMonth(spendingMonth, 1));
   spendingBody.querySelector("#spendingMonth").onchange = event => loadSpending(event.target.value);
@@ -299,7 +378,7 @@ function renderSpendingTransactions() {
   const rows = all.filter(row => (spendingPopupCategory === "All" || row.category === spendingPopupCategory) &&
     (!spendingPopupSearch || `${row.date} ${row.description} ${row.category}`.toLowerCase().includes(spendingPopupSearch.toLowerCase())))
     .sort((a, b) => b.date.localeCompare(a.date));
-  spendingTransactionsBody.innerHTML = `<div class="spending-popup-controls"><label>Search <input id="spendingPopupSearch" type="search" placeholder="Merchant or description" value="${spendingEscape(spendingPopupSearch)}"></label><label>Category <select id="spendingPopupCategory"><option>All</option>${categories.map(category => `<option ${category === spendingPopupCategory ? "selected" : ""}>${spendingEscape(category)}</option>`).join("")}</select></label><button type="button" id="spendingPopupSync" ${spendingSyncBusy ? "disabled" : ""}>${spendingIsLocal() ? "Load latest download & sync" : "Get latest synced data"}</button></div><p>${spendingEscape(spendingMonth)} · ${rows.length} transactions · ${spendingMoney(rows.reduce((sum, row) => sum + (row.deduct || 0), 0))} deducted · ${spendingMoney(rows.reduce((sum, row) => sum + (row.deposit || 0), 0))} deposited</p>${spendingSyncMessage ? `<p class="spending-source">${spendingEscape(spendingSyncMessage)}</p>` : ""}<div class="spending-popup-table spending-table-wrap">${spendingActivityTable(rows, "No matching transactions.")}</div>`;
+  spendingTransactionsBody.innerHTML = `<div class="spending-popup-controls"><label>Search <input id="spendingPopupSearch" type="search" placeholder="Merchant or description" value="${spendingEscape(spendingPopupSearch)}"></label><label>Category <select id="spendingPopupCategory"><option>All</option>${categories.map(category => `<option value="${spendingEscape(category)}" ${category === spendingPopupCategory ? "selected" : ""}>${spendingEscape(category)}</option>`).join("")}</select></label><button type="button" id="spendingPopupSync" ${spendingSyncBusy ? "disabled" : ""}>${spendingIsLocal() ? "Load latest download & sync" : "Get latest synced data"}</button></div><p>${spendingEscape(spendingMonth)} · ${rows.length} transactions · ${spendingMoney(rows.reduce((sum, row) => sum + (row.deduct || 0), 0))} deducted · ${spendingMoney(rows.reduce((sum, row) => sum + (row.deposit || 0), 0))} deposited</p>${spendingSyncMessage ? `<p class="spending-source">${spendingEscape(spendingSyncMessage)}</p>` : ""}<div class="spending-popup-table spending-table-wrap">${spendingActivityTable(rows, "No matching transactions.")}</div>`;
   spendingTransactionsBody.querySelector("#spendingPopupSearch").oninput = event => { const start = event.target.selectionStart; spendingPopupSearch = event.target.value; renderSpendingTransactions(); const input = spendingTransactionsBody.querySelector("#spendingPopupSearch"); input.focus(); input.setSelectionRange(start, start); };
   spendingTransactionsBody.querySelector("#spendingPopupCategory").onchange = event => { spendingPopupCategory = event.target.value; renderSpendingTransactions(); };
   spendingTransactionsBody.querySelector("#spendingPopupSync").onclick = syncSpendingNow;
@@ -325,7 +404,7 @@ async function searchSpending(query) {
     } else payload = await spendingFirebaseSearch(query);
     if (request !== spendingSearchRequest || !spendingDialog?.open) return;
     payload.transactions = (payload.transactions || []).filter(row => spendingInWindow(String(row.date || "").slice(0, 7)));
-    spendingSearchPayload = payload;
+    spendingSearchPayload = await spendingApplyCategories(payload);
   } catch (error) {
     if (request !== spendingSearchRequest || !spendingDialog?.open) return;
     spendingSearchError = error.message || "Search unavailable";
@@ -380,6 +459,8 @@ async function loadSpending(month) {
     return;
   }
   try {
+    try { await spendingLoadCategories(); }
+    catch (error) { spendingSyncMessage = `Category edits may be outdated: ${error.message || "Firebase unavailable."}`; }
     let payload;
     if (spendingIsLocal()) {
       try {
@@ -395,7 +476,7 @@ async function loadSpending(month) {
       } catch { payload = await spendingFirebaseMonth(month); }
     } else payload = await spendingFirebaseMonth(month);
     if (spendingMonth !== month || !spendingDialog?.open) return;
-    spendingPayload = payload;
+    spendingPayload = await spendingApplyCategories(payload);
   } catch (error) {
     if (spendingMonth !== month || !spendingDialog?.open) return;
     spendingError = error.message || "Workbook reader unavailable";
