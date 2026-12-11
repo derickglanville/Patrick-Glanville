@@ -42,9 +42,12 @@ def line_charges(lines, total):
             components[label] = sum(cents(match[1]) for line in section if (match := re.fullmatch(re.escape(heading) + r"\s+" + MONEY, line)))
         plan = next((section[i + 1] for i, line in enumerate(section[:-1]) if re.fullmatch(r"Plan\s+" + MONEY, line)), "")
         plan = re.sub(r"\s+" + MONEY + r"$", "", plan)
+        trade_in_credit = sum(cents(match[1]) for line in section if (match := re.fullmatch(r"Trade-In Device Promo Credit\s+" + MONEY, line, re.I)))
+        device_promo_credit = sum(cents(match[1]) for line in section if (match := re.fullmatch(r"(?:Device Promo - Get|Device Promotional Credit)\s+" + MONEY, line, re.I)))
         amount = cents(charge[1])
         components_match = abs(sum(components.values()) - amount) <= 1
         records.append({"device": device, "number": number, "plan": plan, "amount": amount / 100,
+                        "tradeInCredit": trade_in_credit / 100, "devicePromoCredit": device_promo_credit / 100,
                         "components": {label: value / 100 for label, value in components.items()} if components_match else {}})
     if not records or abs(account + sum(round(record["amount"] * 100) for record in records) - total) > 1:
         raise ValueError("Line totals do not reconcile to the statement total.")
