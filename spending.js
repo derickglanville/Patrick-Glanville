@@ -9,6 +9,43 @@ const spendingTransactionsBody = document.querySelector("#spendingTransactionsBo
 const spendingMoney = value => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(value) || 0);
 const spendingEscape = value => String(value ?? "").replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character]));
 const spendingTip = explanation => `title="${spendingEscape(explanation)}" tabindex="0"`;
+
+const spendingCardObserver = new MutationObserver(() => {
+  for (const heading of spendingBody.querySelectorAll(".spending-card h3")) {
+    if (!heading.textContent.trim().startsWith("Credit-card progress") || heading.querySelector("[data-card-progress-popout]")) continue;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ghost";
+    button.dataset.cardProgressPopout = "";
+    button.textContent = "Pop Out";
+    button.style.float = "right";
+    heading.prepend(button);
+  }
+});
+if (spendingBody) spendingCardObserver.observe(spendingBody, { childList: true, subtree: true });
+spendingBody?.addEventListener("click", event => {
+  const button = event.target.closest("[data-card-progress-popout]");
+  if (!button) return;
+  const card = button.closest(".spending-card");
+  const dialog = document.createElement("dialog");
+  dialog.setAttribute("aria-label", "Credit-card progress");
+  dialog.style.cssText = "width:min(1100px,95vw);max-width:95vw;max-height:90vh;overflow:auto;padding:16px;border:1px solid #b5d0e2;border-radius:10px;background:#fff;color:#172c3a";
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "ghost";
+  close.textContent = "Close";
+  close.style.cssText = "float:right;position:relative;z-index:1";
+  close.addEventListener("click", () => dialog.close());
+  const copy = card.cloneNode(true);
+  copy.querySelector("[data-card-progress-popout]")?.remove();
+  const table = copy.querySelector(".spending-table-wrap");
+  if (table) table.style.maxHeight = "none";
+  dialog.append(close, copy);
+  document.body.append(dialog);
+  dialog.addEventListener("close", () => { dialog.remove(); button.focus(); }, { once: true });
+  dialog.showModal();
+});
+
 function spendingActivityTable(rows, emptyMessage) {
   return `<table class="spending-activity-table"><thead><tr><th>Date</th><th>Bank description</th><th>Category</th><th>Deposit</th><th>Deduct</th><th>Balance</th></tr></thead><tbody>${rows.map(row => `<tr><td>${spendingEscape(row.date)}</td><td ${spendingTip(row.description)}>${spendingEscape(row.description)}</td><td>${spendingEscape(row.category)}</td><td>${row.deposit > 0 ? spendingMoney(row.deposit) : "—"}</td><td>${row.deduct > 0 ? spendingMoney(row.deduct) : "—"}</td><td ${spendingTip(row.balanceAnchor ? "Confirmed balance after this transaction. Later balances add deposits and subtract deductions from this point." : row.confirmedRunningBalance != null ? "Calculated from the confirmed balance and subsequent transactions." : "Before the confirmed balance; no balance is inferred.")}>${row.confirmedRunningBalance == null ? "—" : spendingMoney(row.confirmedRunningBalance)}${row.balanceAnchor ? " ✓" : ""}</td></tr>`).join("") || `<tr><td colspan="6">${spendingEscape(emptyMessage)}</td></tr>`}</tbody></table>`;
 }
@@ -172,7 +209,8 @@ function spendingCardSection() {
 function renderSpending() {
   if (!spendingBody) return;
   if (spendingError && !spendingPayload) {
-    spendingBody.innerHTML = `<div class="spending-controls"><button type="button" id="spendingPrevMonth" class="ghost" ${spendingMonth <= spendingMonthWindow().first ? "disabled" : ""}>← Previous</button><label>Month <input id="spendingMonth" type="month" min="${spendingMonthWindow().first}" max="${spendingMonthWindow().last}" value="${spendingMonth}"></label><button type="button" id="spendingNextMonth" class="ghost" ${spendingMonth >= spendingMonthWindow().last ? "disabled" : ""}>Next →</button><button type="button" id="spendingRefresh" class="ghost">Refresh data</button></div>
+    spendingBody.innerHTML = `<div class="spending-controls"><button type="button" id="spendingPrevMonth" class="ghost" ${spendingMonth <= spendingMonthWindow().first ? "disabled" : ""}>← Previous</button><label>Month <input id="spendingMonth" type="month" min="${spendingMonthWindow().first}" max="${spendingMonthWindow().last}" value="${spendingMonth}"></label><button type="button" id="spendingNextMonth" class="ghost" ${spendingMonth >= spendingMonthWindow().last ? "disabled" : ""}>Next →</button><button type="button" id="spendingRefresh" class="ghost">Refresh data</button><button type="button" id="spendingSyncNow" ${spendingSyncBusy ? "disabled" : ""}>${spendingIsLocal() ? "Load latest download & sync" : "Get latest synced data"}</button></div>
+      ${spendingSyncMessage ? `<p class="spending-source" role="status">${spendingEscape(spendingSyncMessage)}</p>` : ""}
       <p class="spending-error">${spendingEscape(spendingError)}</p>
       <form id="spendingUnlockForm" class="spending-unlock-form"><label>Wells Fargo sync key <input id="spendingUnlockKey" type="password" autocomplete="off" required placeholder="Paste the key from the home computer"></label><label class="spending-remember-key"><input id="spendingRememberKey" type="checkbox"> Remember on this device</label><button type="submit">Unlock transactions</button></form>
       ${spendingCardSection()}`;
@@ -180,6 +218,7 @@ function renderSpending() {
     spendingBody.querySelector("#spendingNextMonth").onclick = () => loadSpending(spendingShiftMonth(spendingMonth, 1));
     spendingBody.querySelector("#spendingMonth").onchange = event => loadSpending(event.target.value);
     spendingBody.querySelector("#spendingRefresh").onclick = refreshSpending;
+    spendingBody.querySelector("#spendingSyncNow").onclick = syncSpendingNow;
     spendingBody.querySelector("#spendingUnlockForm").onsubmit = event => {
       event.preventDefault();
       const key = spendingBody.querySelector("#spendingUnlockKey").value.trim();
@@ -215,8 +254,9 @@ function renderSpending() {
     `Illustration only: 10% × (${discretionary.map(row => `${row.name} ${spendingMoney(row.total)}`).join(" + ") || "$0"}) = ${spendingMoney(possibleCut)}. This assumes those costs can actually be reduced; it is not guaranteed savings.`,
     "Other / review contains positive Wells Fargo deductions that did not match a category keyword. Open the transaction table to inspect them."
   ];
-  spendingBody.innerHTML = `<div class="spending-controls"><button type="button" id="spendingPrevMonth" class="ghost" ${spendingMonth <= spendingMonthWindow().first ? "disabled" : ""}>← Previous</button><label>Month <input id="spendingMonth" type="month" min="${spendingMonthWindow().first}" max="${spendingMonthWindow().last}" value="${spendingMonth}"></label><button type="button" id="spendingNextMonth" class="ghost" ${spendingMonth >= spendingMonthWindow().last ? "disabled" : ""}>Next →</button><button type="button" id="spendingRefresh" class="ghost">Refresh data</button></div>
+  spendingBody.innerHTML = `<div class="spending-controls"><button type="button" id="spendingPrevMonth" class="ghost" ${spendingMonth <= spendingMonthWindow().first ? "disabled" : ""}>← Previous</button><label>Month <input id="spendingMonth" type="month" min="${spendingMonthWindow().first}" max="${spendingMonthWindow().last}" value="${spendingMonth}"></label><button type="button" id="spendingNextMonth" class="ghost" ${spendingMonth >= spendingMonthWindow().last ? "disabled" : ""}>Next →</button><button type="button" id="spendingRefresh" class="ghost">Refresh data</button><button type="button" id="spendingSyncNow" ${spendingSyncBusy ? "disabled" : ""}>${spendingIsLocal() ? "Load latest download & sync" : "Get latest synced data"}</button></div>
     <p class="spending-source">Source: <strong>Budget-New.xlsx → Wells Fargo</strong> · ${spendingPayload?.updatedAt ? `Workbook updated ${spendingEscape(spendingPayload.updatedAt.replace("T", " "))}` : "Local workbook connection needed"}. Only this worksheet is included for now.</p>
+    ${spendingSyncMessage ? `<p class="spending-source" role="status">${spendingEscape(spendingSyncMessage)}</p>` : ""}
     ${spendingSearchView()}
     ${spendingError ? `<p class="spending-error">${spendingEscape(spendingError)} The local workbook reader must be running on this computer; earlier bank data is unavailable on remote devices.</p>` : ""}
     <div class="spending-metrics"><div ${spendingTip(`Sum of ${spending.length} Wells Fargo Deduct entries classified as direct purchases or services in ${spendingMonth}. Card and loan payments and own-account transfers are excluded.`)}><span>Direct spending ⓘ</span><strong>${spendingMoney(directTotal)}</strong></div><div ${spendingTip(`Sum of ${debt.length} Wells Fargo Deduct entries whose descriptions match known card or loan payment patterns. These are cash outflows, not new purchases; other accounts may have additional payments.`)}><span>Card and loan payments ⓘ</span><strong>${spendingMoney(debtTotal)}</strong></div><div ${spendingTip(`Sum of ${transfers.length} Wells Fargo Deduct entries identified as transfers between your own accounts. They move cash but are not counted as spending.`)}><span>Own-account transfers ⓘ</span><strong>${spendingMoney(transferTotal)}</strong></div><div ${spendingTip(`${spendingMoney(directTotal)} direct spending + ${spendingMoney(debtTotal)} card and loan payments + ${spendingMoney(transferTotal)} own-account transfers = ${spendingMoney(directTotal + debtTotal + transferTotal)}. Sum of the positive Wells Fargo Deduct amounts classified here; not net spending or cash flow.`)}><span>Bank outflow shown ⓘ</span><strong>${spendingMoney(directTotal + debtTotal + transferTotal)}</strong></div></div>
@@ -224,7 +264,7 @@ function renderSpending() {
     <div class="spending-two-col"><section class="spending-card"><h3>Where the direct spending went</h3>${categories.map(row => `<div class="spending-category" ${spendingTip(spendingCategoryTip(row.name, spending))}><span>${spendingEscape(row.name)} ⓘ</span><strong>${spendingMoney(row.total)}</strong><div class="spending-bar"><i style="width:${directTotal ? Math.max(2, row.total / directTotal * 100) : 0}%"></i></div></div>`).join("") || "No direct-spending transactions in this month."}</section>
     <section class="spending-card"><h3>Ways to reduce spending</h3><ul>${recommendations.map((item, index) => `<li ${spendingTip(recommendationTips[index])}>${spendingEscape(item)} ⓘ</li>`).join("")}</ul><label class="spending-target" ${spendingTip("Your editable monthly target for Wells Fargo direct spending only. It is stored in this browser and does not change your Admin bill budget or include credit-card purchases.")}>Monthly direct-spending target ⓘ <input id="spendingTarget" type="number" min="0" step="10" value="${goal || ""}" placeholder="Set a target"></label><p ${spendingTip(remaining == null ? "Enter a monthly direct-spending target to calculate the difference." : `${spendingMoney(goal)} target minus ${spendingMoney(directTotal)} direct spending = ${spendingMoney(remaining)} remaining. Negative means over target.`)}>${remaining == null ? "Set a target to see how much room remains this month." : remaining >= 0 ? `${spendingMoney(remaining)} remains under your target.` : `${spendingMoney(-remaining)} over your target.`}</p><a href="https://www.consumerfinance.gov/owning-a-home/prepare/assess-your-spending/" target="_blank" rel="noopener noreferrer">CFPB spending-tracker guidance ↗</a></section></div>
     ${spendingCardSection()}
-    <section class="spending-card"><div class="spending-section-head"><h3>Wells Fargo transactions</h3><div class="spending-section-actions"><button type="button" id="spendingSyncNow" ${spendingSyncBusy ? "disabled" : ""}>${spendingIsLocal() ? "Load latest download & sync" : "Get latest synced data"}</button><button type="button" id="openSpendingTransactions">Open full grid ↗</button></div></div><p class="spending-source">${spendingSyncMessage ? spendingEscape(spendingSyncMessage) : "The home computer checks Downloads every two hours from 9:30 AM to 5:30 PM; use the button to load a new file now."}</p><label>Category <select id="spendingCategoryFilter"><option>All</option>${activityCategories.map(name => `<option ${spendingCategoryFilter === name ? "selected" : ""}>${spendingEscape(name)}</option>`).join("")}</select></label><div class="spending-table-wrap">${spendingActivityTable([...filtered].sort((a, b) => b.date.localeCompare(a.date)), "No transactions for this selection. Sync the workbook if it changed recently.")}</div></section>`;
+    <section class="spending-card"><div class="spending-section-head"><h3>Wells Fargo transactions</h3><div class="spending-section-actions"><button type="button" id="openSpendingTransactions">Open full grid ↗</button></div></div><p class="spending-source">${spendingSyncMessage ? spendingEscape(spendingSyncMessage) : "The home computer checks Downloads every two hours from 9:30 AM to 5:30 PM; use the button above to load a new file now."}</p><label>Category <select id="spendingCategoryFilter"><option>All</option>${activityCategories.map(name => `<option ${spendingCategoryFilter === name ? "selected" : ""}>${spendingEscape(name)}</option>`).join("")}</select></label><div class="spending-table-wrap">${spendingActivityTable([...filtered].sort((a, b) => b.date.localeCompare(a.date)), "No transactions for this selection. Sync the workbook if it changed recently.")}</div></section>`;
   spendingBody.querySelector("#spendingPrevMonth").onclick = () => loadSpending(spendingShiftMonth(spendingMonth, -1));
   spendingBody.querySelector("#spendingNextMonth").onclick = () => loadSpending(spendingShiftMonth(spendingMonth, 1));
   spendingBody.querySelector("#spendingMonth").onchange = event => loadSpending(event.target.value);
