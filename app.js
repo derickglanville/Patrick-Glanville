@@ -1829,6 +1829,7 @@ let adminNotesReminderSelectedId = "";
 let selectedVerizonPdfFile = null;
 let selectedVerizonPdfMonth = "";
 let selectedVerizonReviewTab = "monthly";
+let verizonBillProcessStatus = "";
 let activeBillBalanceHistoryKey = "";
 let billBalanceHistoryYear = null;
 let billBalanceHistoryRange = "year";
@@ -2470,6 +2471,7 @@ function loadState() {
       notes: parsed.notes || "",
       verizonCellphoneNotes2: typeof parsed.verizonCellphoneNotes2 === "string" ? parsed.verizonCellphoneNotes2 : DEFAULT_VERIZON_CELLPHONE_NOTES_2,
       verizonDiscountReminders: parsed.verizonDiscountReminders && typeof parsed.verizonDiscountReminders === "object" ? parsed.verizonDiscountReminders : null,
+      verizonBillAnalysis: parsed.verizonBillAnalysis && typeof parsed.verizonBillAnalysis === "object" ? parsed.verizonBillAnalysis : null,
       attCancellationTransactions: Array.isArray(parsed.attCancellationTransactions) ? parsed.attCancellationTransactions : structuredClone(ATT_CANCELLATION_NOTES.transactions),
       attCancellationBankUpdate20261020: parsed.attCancellationBankUpdate20261020 === true,
       attCancellationBankUpdate20261021: parsed.attCancellationBankUpdate20261021 === true,
@@ -9617,11 +9619,25 @@ function openAllBillDetail(key, metric = "index") {
 
 function renderCellphoneBillingHistoryDialog() {
   if (!cellphoneBillingHistoryBody) return;
-  const selectedMatchIndex = VERIZON_BILL_HISTORY.findIndex(bill => bill.month === selectedVerizonBillingMonth);
-  const selectedIndex = selectedMatchIndex >= 0 ? selectedMatchIndex : VERIZON_BILL_HISTORY.length - 1;
-  const selectedBill = VERIZON_BILL_HISTORY[selectedIndex] || VERIZON_BILL_HISTORY[VERIZON_BILL_HISTORY.length - 1];
+  const analysis = state.verizonBillAnalysis;
+  const billHistory = [...VERIZON_BILL_HISTORY];
+  if (analysis?.month && Number.isFinite(Number(analysis.total))) {
+    const analyzedBill = {
+      month: analysis.month, total: Number(analysis.total), currentCharges: Number(analysis.currentCharges ?? analysis.total), previousBalance: Number(analysis.previousBalance || 0),
+      billingPeriod: analysis.billingPeriod || "", dueDate: analysis.dueDate || "See PDF",
+      autoPayDate: analysis.autoPayDate || "See PDF", pdfFile: analysis.fileName || "",
+      note: analysis.change == null ? "Processed from the latest local PDF." : `Changed ${formatSignedCurrency(analysis.change)} from the prior PDF; see the itemized analysis below.`
+    };
+    const existing = billHistory.findIndex(bill => bill.month === analysis.month);
+    if (existing >= 0) billHistory[existing] = analyzedBill;
+    else billHistory.push(analyzedBill);
+    billHistory.sort((a, b) => a.month.localeCompare(b.month));
+  }
+  const selectedMatchIndex = billHistory.findIndex(bill => bill.month === selectedVerizonBillingMonth);
+  const selectedIndex = selectedMatchIndex >= 0 ? selectedMatchIndex : billHistory.length - 1;
+  const selectedBill = billHistory[selectedIndex] || billHistory[billHistory.length - 1];
   selectedVerizonBillingMonth = selectedBill.month;
-  const previousBill = selectedIndex > 0 ? VERIZON_BILL_HISTORY[selectedIndex - 1] : null;
+  const previousBill = selectedIndex > 0 ? billHistory[selectedIndex - 1] : null;
   const change = previousBill ? selectedBill.total - previousBill.total : 0;
   const chargeChange = previousBill ? selectedBill.currentCharges - previousBill.currentCharges : 0;
   const changePercent = previousBill?.total ? (change / previousBill.total) * 100 : 0;
@@ -9652,14 +9668,17 @@ function renderCellphoneBillingHistoryDialog() {
       <div class="cellphone-review-controls" aria-label="Choose Verizon bill">
         <button type="button" class="ghost cellphone-bill-nav" data-verizon-month-step="-1"${selectedIndex === 0 ? " disabled" : ""}>Previous</button>
         <label for="cellphoneBillSelect">Bill
-          <select id="cellphoneBillSelect">${[...VERIZON_BILL_HISTORY].sort((a, b) => b.month.localeCompare(a.month)).map(bill => `<option value="${escapeAttribute(bill.month)}"${bill.month === selectedBill.month ? " selected" : ""}>${escapeHtml(formatBudgetMonthLabel(bill.month))} - ${escapeHtml(formatCurrency(bill.total))}</option>`).join("")}</select>
+          <select id="cellphoneBillSelect">${[...billHistory].sort((a, b) => b.month.localeCompare(a.month)).map(bill => `<option value="${escapeAttribute(bill.month)}"${bill.month === selectedBill.month ? " selected" : ""}>${escapeHtml(formatBudgetMonthLabel(bill.month))} - ${escapeHtml(formatCurrency(bill.total))}</option>`).join("")}</select>
         </label>
-        <button type="button" class="ghost cellphone-bill-nav" data-verizon-month-step="1"${selectedIndex === VERIZON_BILL_HISTORY.length - 1 ? " disabled" : ""}>Next</button>
+        <button type="button" class="ghost cellphone-bill-nav" data-verizon-month-step="1"${selectedIndex === billHistory.length - 1 ? " disabled" : ""}>Next</button>
+        <button type="button" class="primary" id="processLatestVerizonBillBtn">Process latest bill</button>
         <input id="selectedCellphoneBillPdf" type="file" accept="application/pdf" hidden>
         <button type="button" class="ghost cellphone-open-pdf" id="chooseSelectedCellphoneBillPdf" title="Choose ${escapeAttribute(selectedBill.pdfFile)} from your Verizon Cellphone Bills folder">Choose PDF</button>
         <button type="button" class="ghost cellphone-open-pdf" id="openSelectedCellphoneBillPdf"${selectedVerizonPdfFile && selectedVerizonPdfMonth === selectedBill.month ? "" : " disabled"}>Open selected PDF</button>
       </div>
     </section>
+    <p class="cellphone-bill-folder"><strong>Bill folder:</strong> <code>C:\\Software Developement\\ChatGPT Codex\\Patrick Glanville\\Verizon Cellphone Bills</code></p>
+    <p class="cellphone-bill-process-status" aria-live="polite">${escapeHtml(verizonBillProcessStatus)}</p>
     <nav class="cellphone-review-tabs" aria-label="Verizon bill review sections">${[
       ["monthly", "Monthly Bill"],
       ["discounts", "Discounts & Reminders"],
@@ -9668,6 +9687,7 @@ function renderCellphoneBillingHistoryDialog() {
       ["notes", "Notes"]
     ].map(([id, label]) => `<button type="button" class="cellphone-review-tab" data-cellphone-review-tab="${id}" role="tab" aria-selected="${selectedVerizonReviewTab === id}">${label}</button>`).join("")}</nav>
     <div class="cellphone-review-tab-panel" data-cellphone-review-tab-panel="monthly"${selectedVerizonReviewTab === "monthly" ? "" : " hidden"}>
+    ${analysis?.month === selectedBill.month ? `<section class="cellphone-bill-analysis"><h3>Latest PDF analysis · ${escapeHtml(analysis.fileName || "")}</h3><p><strong>${escapeHtml(formatCurrency(analysis.total))} due</strong>${analysis.previousTotal != null ? ` · ${escapeHtml(formatSignedCurrency(analysis.change))} versus ${escapeHtml(analysis.previousFileName || "previous bill")}` : ""}. Billing period: ${escapeHtml(analysis.billingPeriod || "See PDF")}. Auto Pay: ${escapeHtml(analysis.autoPayDate || "See PDF")}.</p><div class="cellphone-billing-table-wrap"><table class="cellphone-billing-table"><thead><tr><th>Charge or credit</th><th>Current</th><th>Change</th></tr></thead><tbody>${Object.entries(analysis.buckets || {}).map(([label, amount]) => `<tr><td>${escapeHtml(label)}</td><td>${escapeHtml(formatCurrency(amount))}</td><td>${analysis.bucketChanges?.[label] == null ? "—" : escapeHtml(formatSignedCurrency(analysis.bucketChanges[label]))}</td></tr>`).join("")}</tbody></table></div><p><strong>Usage and charge reasons:</strong> International mobile minutes were ${escapeHtml(formatCurrency(analysis.internationalMobile || 0))}${analysis.previousInternationalMobile == null ? "" : ` versus ${escapeHtml(formatCurrency(analysis.previousInternationalMobile))} previously`}. Changes in one-time usage, surcharges, perks, and taxes explain the total; see the rows above for their exact effects.</p><p>${escapeHtml(analysis.usageNote || "")}</p><p class="cellphone-billing-note">Amounts come from the itemized PDF sections and reconcile to the statement total. Processing uses the local helper on the home computer; this saved review is available on other devices after Admin data sync.</p></section>` : ""}
     <section class="cellphone-review-metrics" aria-label="${escapeAttribute(selectedMonthLabel)} bill summary">
       <article><span>Total due</span><strong>${escapeHtml(formatCurrency(selectedBill.total))}</strong><small>Auto Pay ${escapeHtml(selectedBill.autoPayDate)}</small></article>
       <article class="${changeTone}"><span>Change from ${escapeHtml(previousMonthLabel)}</span><strong>${previousBill ? escapeHtml(formatSignedCurrency(change)) : "Baseline"}</strong><small>${previousBill ? `${changePercent >= 0 ? "+" : ""}${changePercent.toFixed(1)}%` : "First saved bill"}</small></article>
@@ -9711,14 +9731,14 @@ function renderCellphoneBillingHistoryDialog() {
       </tbody></table></div>
       <p class="cellphone-billing-note">The international minutes and Federal Universal Service Charge total $80.95. The statement does not explain the surcharge calculation, so ask Verizon to confirm it before assuming all $80.95 can be avoided. If the $55.72 one-time charge does not recur, this line would be $95.82 before any related surcharge change.</p>
     </section>` : ""}
-    ${buildHistoryLineChart(VERIZON_BILL_HISTORY.map(point => ({ label: formatBudgetMonthLabel(point.month).slice(0, 3), value: point.total })), "Verizon monthly bill history")}
+    ${buildHistoryLineChart(billHistory.map(point => ({ label: formatBudgetMonthLabel(point.month).slice(0, 3), value: point.total })), "Verizon monthly bill history")}
     <section class="cellphone-billing-insight"><h3>Selected-bill review</h3><p>${escapeHtml(selectedBill.note)}</p><p class="cellphone-billing-note">This is a comparison workspace. The selected statement data is read from the local PDF record and does not change the Admin bill budget.</p></section>
     </div>
     ${renderVerizonDiscountReminders()}
     <section class="cellphone-switch-analysis cellphone-review-tab-panel" data-cellphone-review-tab-panel="att" aria-labelledby="attSwitchAnalysisTitle"${selectedVerizonReviewTab === "att" ? "" : " hidden"}>
       <div class="cellphone-switch-analysis-head"><div><span>Decision support</span><h3 id="attSwitchAnalysisTitle">Potential AT&amp;T switch validation</h3><p>Started ${escapeHtml(ATT_SWITCH_VALIDATION.started)} after a sales approach at ${escapeHtml(ATT_SWITCH_VALIDATION.location)}. This review does not complete, cancel, or change either carrier account.</p></div><strong class="cellphone-switch-pending">Written terms needed</strong></div>
       <div class="cellphone-switch-assessment"><strong>Initial assessment</strong><p>${escapeHtml(ATT_SWITCH_VALIDATION.assessment)}</p></div>
-      <div class="cellphone-switch-facts"><article><span>Latest Verizon statement</span><strong>${escapeHtml(formatCurrency(VERIZON_BILL_HISTORY[VERIZON_BILL_HISTORY.length - 1].total))}</strong><small>${escapeHtml(formatBudgetMonthLabel(VERIZON_BILL_HISTORY[VERIZON_BILL_HISTORY.length - 1].month))} total; verify recurring charges before comparing.</small></article><article><span>AT&amp;T projected monthly</span><strong>${escapeHtml(formatCurrency(ATT_SWITCH_VALIDATION.monthlyWireless))}</strong><small>${escapeHtml(ATT_SWITCH_VALIDATION.monthlyExclusions)}</small></article><article><span>Monthly difference</span><strong>${escapeHtml(formatCurrency(VERIZON_BILL_HISTORY[VERIZON_BILL_HISTORY.length - 1].total - ATT_SWITCH_VALIDATION.monthlyWireless))}</strong><small>Compared with the latest Verizon statement before AT&amp;T taxes and surcharges.</small></article></div>
+      <div class="cellphone-switch-facts"><article><span>Latest Verizon statement</span><strong>${escapeHtml(formatCurrency(billHistory[billHistory.length - 1].total))}</strong><small>${escapeHtml(formatBudgetMonthLabel(billHistory[billHistory.length - 1].month))} total; verify recurring charges before comparing.</small></article><article><span>AT&amp;T projected monthly</span><strong>${escapeHtml(formatCurrency(ATT_SWITCH_VALIDATION.monthlyWireless))}</strong><small>${escapeHtml(ATT_SWITCH_VALIDATION.monthlyExclusions)}</small></article><article><span>Monthly difference</span><strong>${escapeHtml(formatCurrency(billHistory[billHistory.length - 1].total - ATT_SWITCH_VALIDATION.monthlyWireless))}</strong><small>Compared with the latest Verizon statement before AT&amp;T taxes and surcharges.</small></article></div>
       <div class="cellphone-switch-grid"><div><h4>Validate before you finish switching</h4><ol>${ATT_SWITCH_VALIDATION.checks.map(check => `<li>${escapeHtml(check)}</li>`).join("")}</ol></div><div><h4>What the signed order shows</h4><p>Five lines are porting with new devices on 36-month, 0% installment plans and Next Up Anytime. The order shows ${escapeHtml(formatCurrency(ATT_SWITCH_VALIDATION.salesTaxToday))} in sales tax due today and ${escapeHtml(formatCurrency(ATT_SWITCH_VALIDATION.firstBillActivation))} in activation fees on the first bill.</p><p>It lists a $250 BJ's reward-card offer and an AT&amp;T Visa Switcher offer of up to $800 for each eligible ported line. The device trade-in credits are shown as monthly credits for 36 months, starting in 2–3 billing cycles.</p><p>Pressure to decide quickly is a reason to verify the paperwork. It does not by itself prove the representative or offer was improper.</p><h4>Official AT&amp;T references</h4><p class="cellphone-switch-links"><a href="https://www.att.com/wireless/byod/" target="_blank" rel="noopener noreferrer">Bring your own device offers</a><a href="https://www.att.com/wireless/switch-and-save/" target="_blank" rel="noopener noreferrer">Switch-and-save terms</a><a href="https://www.att.com/wireless/try-and-switch/" target="_blank" rel="noopener noreferrer">Try AT&amp;T coverage</a></p></div></div>
       <div class="cellphone-switch-email"><strong>Order evidence reviewed</strong><span>${escapeHtml(ATT_SWITCH_VALIDATION.orderStatus)}. Submit each trade-in within 30 days, upload the prior-carrier bill within 60 days for the Switcher reward, and keep the AT&amp;T lines active for 12 months to avoid a reward-card chargeback.</span></div>
       <article class="att-cancellation-letter" aria-labelledby="attCancellationLetterTitle"><div class="att-cancellation-letter-head"><div><span>Sendable cancellation request</span><h4 id="attCancellationLetterTitle">Request to cancel AT&amp;T order ${escapeHtml(ATT_SWITCH_VALIDATION.orderNumber)}</h4></div><button type="button" class="ghost" id="downloadAttCancellationLetterBtn">Download letter</button></div><p>After reviewing the order, I have decided not to switch from Verizon to AT&amp;T. The estimated AT&amp;T wireless charge is ${escapeHtml(formatCurrency(ATT_SWITCH_VALIDATION.monthlyWireless))} per month, which is about $300 before variable taxes and surcharges. The order also includes carrier administrative and regulatory recovery charges and a $10 Next Up Anytime feature per line.</p><p>My current bank record shows ${escapeHtml(formatCurrency(attTotals.charges))} in AT&amp;T charges and ${escapeHtml(formatCurrency(attTotals.credits))} in ${escapeHtml(getAttCreditWording(attTotals))}, ${escapeHtml(formatAttNetDifference(attTotals))}. ${escapeHtml(getAttBalanceExplanation(attTotals))} Please confirm that all remaining charges are reversed or refunded to the original payment method, and provide written confirmation when the provisional credit becomes final.</p><p>I recently added lines to my Verizon account and already paid related taxes, activation, and other upfront charges. Recovering those costs while waiting for conditional AT&amp;T device credits and Switcher rewards to pay Verizon is too uncertain and does not make financial sense for me. I did not have enough time to complete a full analysis before the switch was initiated.</p><p>Please cancel this order, stop all device shipments, stop all number ports, and confirm in writing that no activation, service, device, return, or cancellation charges will apply. I will notify Verizon that I am no longer switching.</p></article>
@@ -9737,10 +9757,32 @@ function renderCellphoneBillingHistoryDialog() {
       </section>
       <section class="verizon-notes-2" aria-labelledby="verizonNotes2Title"><div class="verizon-notes-2-head"><div><span>Notes 2</span><h4 id="verizonNotes2Title">Editable Verizon / AT&amp;T follow-up notes</h4></div><button type="button" class="save-notes-2" id="saveVerizonNotes2Btn">Save Notes 2</button></div><textarea id="verizonNotes2Input" rows="14" aria-label="Notes 2">${escapeHtml(state.verizonCellphoneNotes2 || DEFAULT_VERIZON_CELLPHONE_NOTES_2)}</textarea><p id="verizonNotes2Status" class="verizon-notes-2-status" aria-live="polite">Saved with your Admin data.</p></section>
     </section>
-    <div class="cellphone-review-tab-panel" data-cellphone-review-tab-panel="monthly"${selectedVerizonReviewTab === "monthly" ? "" : " hidden"}><div class="cellphone-billing-table-wrap"><table class="cellphone-billing-table cellphone-history-selector-table"><thead><tr><th>Bill month</th><th>Total due</th><th>Change</th><th>Review summary</th><th>Source</th></tr></thead><tbody>${VERIZON_BILL_HISTORY.map((point, index) => `<tr data-verizon-bill-month="${escapeAttribute(point.month)}" class="${point.month === selectedBill.month ? "is-selected" : ""}" tabindex="0"><td>${escapeHtml(formatBudgetMonthLabel(point.month))}</td><td>${escapeHtml(formatCurrency(point.total))}</td><td>${index ? escapeHtml(formatSignedCurrency(point.total - VERIZON_BILL_HISTORY[index - 1].total)) : "-"}</td><td>${escapeHtml(point.note)}</td><td>${escapeHtml(point.pdfFile)}</td></tr>`).join("")}</tbody></table></div></div>
+    <div class="cellphone-review-tab-panel" data-cellphone-review-tab-panel="monthly"${selectedVerizonReviewTab === "monthly" ? "" : " hidden"}><div class="cellphone-billing-table-wrap"><table class="cellphone-billing-table cellphone-history-selector-table"><thead><tr><th>Bill month</th><th>Total due</th><th>Change</th><th>Review summary</th><th>Source</th></tr></thead><tbody>${billHistory.map((point, index) => `<tr data-verizon-bill-month="${escapeAttribute(point.month)}" class="${point.month === selectedBill.month ? "is-selected" : ""}" tabindex="0"><td>${escapeHtml(formatBudgetMonthLabel(point.month))}</td><td>${escapeHtml(formatCurrency(point.total))}</td><td>${index ? escapeHtml(formatSignedCurrency(point.total - billHistory[index - 1].total)) : "-"}</td><td>${escapeHtml(point.note)}</td><td>${escapeHtml(point.pdfFile)}</td></tr>`).join("")}</tbody></table></div></div>
     <div class="cellphone-review-tab-panel" data-cellphone-review-tab-panel="planning"${selectedVerizonReviewTab === "planning" ? "" : " hidden"}><details class="cellphone-review-details" open><summary>Account planning and contribution review</summary><section class="cellphone-current-lines"><h3>Added-line timeline and contribution status</h3><div class="cellphone-billing-table-wrap"><table class="cellphone-billing-table"><thead><tr><th>Person</th><th>Added</th><th>First bill charge</th><th>Latest PDF charge</th><th>Contribution</th><th>Context</th></tr></thead><tbody>${VERIZON_LINE_ADDITION_HISTORY.map(item => `<tr><td>${escapeHtml(item.person)}</td><td>${escapeHtml(item.added)}</td><td>${escapeHtml(formatCurrency(item.firstCharge))}</td><td>${escapeHtml(formatSignedCurrency(item.latestPdfCharge))}</td><td>${escapeHtml(item.contributionStatus)}</td><td>${escapeHtml(item.effect)}</td></tr>`).join("")}</tbody></table></div></section><section class="cellphone-billing-insight"><h3>Fair monthly contributions</h3><p>A standalone Verizon account could cost more because family-plan, loyalty, Auto Pay, device-promotion, and shared-fee benefits may be lost. As a fair shared-account contribution, the direct planning cost plus an equal ${escapeHtml(formatCurrency(sharedChargeShare))} share of the current ${escapeHtml(formatCurrency(unassigned))} non-line difference gives a practical floor, not a Verizon quote.</p><div class="cellphone-billing-table-wrap"><table class="cellphone-billing-table"><thead><tr><th>Person</th><th>Direct planning cost</th><th>Shared fees/charges share</th><th>Suggested contribution</th><th>Current status</th></tr></thead><tbody>${contributionRows.map(item => `<tr><td>${escapeHtml(item.name)}</td><td>${escapeHtml(formatCurrency(item.directCost))}</td><td>${escapeHtml(formatCurrency(item.sharedChargeShare))}</td><td><strong>${escapeHtml(formatCurrency(item.suggestedContribution))}</strong></td><td>${escapeHtml(item.status)}</td></tr>`).join("")}</tbody></table></div><p class="cellphone-billing-note">Based on the current planning amounts: Georgette and Patrick already contribute; Theodore and Shanelle do not. Asking Theodore and Shanelle to cover their suggested shares makes the responsibility consistent without claiming this is their exact standalone-account price.</p></section><section class="cellphone-current-lines"><h3>Current line-cost planning view</h3><p>Listed lines total ${escapeHtml(formatCurrency(lineTotal))}. The difference from the selected PDF total is ${escapeHtml(formatCurrency(unassigned))}, which can include taxes, surcharges, account charges, credits, or bill-cycle timing.</p><div class="cellphone-billing-table-wrap"><table class="cellphone-billing-table"><thead><tr><th>Line or item</th><th>Number</th><th>Plan</th><th>Monthly cost</th><th>Review</th></tr></thead><tbody>${VERIZON_CURRENT_LINE_COSTS.map(line => `<tr><td>${escapeHtml(line.name)}</td><td>${escapeHtml(line.number)}</td><td>${escapeHtml(line.plan)}</td><td>${escapeHtml(formatSignedCurrency(line.amount))}</td><td>${escapeHtml(line.note)}</td></tr>`).join("")}</tbody></table></div></section><section class="cellphone-billing-insight"><h3>Path toward $300</h3><p>The selected total is ${escapeHtml(formatCurrency(targetGap))} above $300. Conditional opportunities are: remove the second number (${escapeHtml(formatCurrency(21.75))}) if unnecessary; remove an unused watch (${escapeHtml(formatCurrency(14))}) and iPad line (${escapeHtml(formatCurrency(11.58))}); move an Unlimited Ultimate line to Welcome only if the reduced features work (the latest PDF's plan-rate difference is about ${escapeHtml(formatCurrency(25))}); and prevent recurring international mobile charges such as September's ${escapeHtml(formatCurrency(31.84))}. Together these potential reductions total about ${escapeHtml(formatCurrency(optionalSavings))}, enough to cross the $300 goal only if the services and feature changes are appropriate.</p></section><section class="cellphone-discount-review"><h3>Discount and eligibility review</h3><ul><li>Keep the currently active loyalty credit and ask Verizon why its amount changed.</li><li>Confirm every eligible phone line and payment method receives the intended Auto Pay and paper-free discount.</li><li>Do not transfer, cancel, or change a line without confirming whether device credits continue.</li><li>Ask Verizon to audit account-specific loyalty, employer, military, teacher, first-responder, and income-based Lifeline eligibility before changing plans.</li></ul></section></details></div>`;
 
   cellphoneBillingHistoryBody.insertAdjacentHTML("beforeend", `<section class="cellphone-review-tab-panel cellphone-history-notes-panel" data-cellphone-review-tab-panel="notes"${selectedVerizonReviewTab === "notes" ? "" : " hidden"}><div id="cellphoneHistoryNotesContent"></div></section>`);
+  cellphoneBillingHistoryBody.querySelector("#processLatestVerizonBillBtn")?.addEventListener("click", async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    verizonBillProcessStatus = "Reading the newest PDF in the bill folder…";
+    cellphoneBillingHistoryBody.querySelector(".cellphone-bill-process-status").textContent = verizonBillProcessStatus;
+    try {
+      const response = await fetch("http://127.0.0.1:8765/verizon-bill/latest", { cache: "no-store" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || `Local reader returned ${response.status}.`);
+      if (!/^\d{4}-\d{2}$/.test(result.month) || !Number.isFinite(Number(result.total))) throw new Error("The local reader returned an invalid bill summary.");
+      state.verizonBillAnalysis = result;
+      selectedVerizonBillingMonth = result.month;
+      selectedVerizonReviewTab = "monthly";
+      verizonBillProcessStatus = `${result.fileName} processed and saved with Admin data.`;
+      saveState();
+    } catch (error) {
+      verizonBillProcessStatus = error instanceof TypeError
+        ? "Could not reach the local bill reader. Use the home computer and start the Home Heating Oil Gauge Photo Reader task, then try again."
+        : `Could not process the bill. ${error?.message || "Check the PDF and try again."}`;
+    }
+    renderCellphoneBillingHistoryDialog();
+  });
   cellphoneBillingHistoryBody.querySelector("#cellphoneBillSelect")?.addEventListener("change", event => {
     selectedVerizonBillingMonth = event.target.value;
     selectedVerizonPdfFile = null;
@@ -9750,8 +9792,8 @@ function renderCellphoneBillingHistoryDialog() {
   cellphoneBillingHistoryBody.querySelectorAll("[data-verizon-month-step]").forEach(button => {
     button.addEventListener("click", () => {
       const next = selectedIndex + Number(button.dataset.verizonMonthStep);
-      if (!VERIZON_BILL_HISTORY[next]) return;
-      selectedVerizonBillingMonth = VERIZON_BILL_HISTORY[next].month;
+      if (!billHistory[next]) return;
+      selectedVerizonBillingMonth = billHistory[next].month;
       selectedVerizonPdfFile = null;
       selectedVerizonPdfMonth = "";
       renderCellphoneBillingHistoryDialog();

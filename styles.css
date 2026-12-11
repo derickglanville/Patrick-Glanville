@@ -5369,6 +5369,14 @@ body[data-device-layout="compact"] .budget-panel-popout .budget-bill-list-simple
 .cellphone-review-controls .cellphone-open-pdf:disabled { color: #718096; border-color: #ccd6e0; background: #f2f4f7; cursor: not-allowed; }
 .cellphone-review-controls label { display: grid; gap: 3px; color: #284b73; font-size: .74rem; font-weight: 800; }
 .cellphone-review-controls select { min-width: 190px; min-height: 34px; color: #173a63; border-color: #9ebcdd; background: #fff; font-weight: 700; }
+.cellphone-review-controls { flex-wrap: wrap; justify-content: flex-end; }
+.cellphone-bill-folder { margin: -6px 0 7px; color: #355a82; font-size: .8rem; overflow-wrap: anywhere; }
+.cellphone-bill-folder code { font-family: inherit; }
+.cellphone-bill-process-status { margin: 0 0 8px; color: #355a82; font-size: .82rem; }
+.cellphone-bill-process-status:empty { display: none; }
+.cellphone-bill-analysis { margin: 0 0 14px; padding: 14px; border: 1px solid #a9cce7; border-radius: 9px; background: #f5fbff; }
+.cellphone-bill-analysis h3 { margin: 0 0 8px; color: #173a63; }
+.cellphone-bill-analysis p { margin: 8px 0; line-height: 1.45; }
 
 .cellphone-review-tabs { display: flex; gap: 6px; margin: 0 0 12px; padding: 5px; overflow-x: auto; border: 1px solid #cbd8e8; border-radius: 8px; background: #eef4fa; }
 .cellphone-review-tab { flex: 0 0 auto; min-height: 34px; padding: 0 12px; border: 1px solid transparent; border-radius: 6px; color: #355a82; background: transparent; font-size: .82rem; font-weight: 800; }

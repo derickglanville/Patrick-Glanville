@@ -1,0 +1,126 @@
+"""Read the newest local Verizon PDF and explain its itemized bill changes."""
+
+import re
+from datetime import date
+from pathlib import Path
+
+from pypdf import PdfReader
+
+
+BILL_FOLDER = Path(__file__).resolve().parents[1] / "Verizon Cellphone Bills"
+FILE_NAME = re.compile(r"MyBill_(\d{2})\.(\d{2})\.(\d{4})\.pdf$", re.IGNORECASE)
+BUCKETS = (
+    ("Plans and account credits", "Plan"),
+    ("Net device payments", "Devices"),
+    ("Products and plan perks", "Products & plan perks"),
+    ("One-time charges and credits", "One-time charges & credits"),
+    ("Surcharges", "Surcharges"),
+    ("Taxes and government fees", "Taxes & gov fees"),
+)
+MONEY = r"(-?\$[\d,]+\.\d{2})"
+CALL = re.compile(r"^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+\d{1,2}:\d{2}\s+(?:AM|PM)\b")
+
+
+def cents(value):
+    return round(float(value.replace("$", "").replace(",", "")) * 100)
+
+
+def dated_pdfs(folder=BILL_FOLDER):
+    if not folder.is_dir():
+        raise FileNotFoundError(f"Verizon bill folder was not found: {folder}")
+    result = []
+    for path in folder.iterdir():
+        match = FILE_NAME.fullmatch(path.name)
+        if match and path.is_file():
+            try:
+                bill_date = date(int(match[3]), int(match[1]), int(match[2]))
+            except ValueError:
+                continue
+            result.append((bill_date, path))
+    return sorted(result)
+
+
+def read_bill(path):
+    if path.stat().st_size > 20 * 1024 * 1024:
+        raise ValueError("The Verizon PDF is too large to process (20 MB limit).")
+    reader = PdfReader(str(path))
+    if reader.is_encrypted or len(reader.pages) < 4:
+        raise ValueError(f"{path.name} is encrypted or is not a complete Verizon bill.")
+    first = reader.pages[0].extract_text() or ""
+    summary = reader.pages[2].extract_text() or ""
+    total_match = re.search(r"Your\s+\w+\s+bill\s+is\s+" + MONEY, summary, re.I)
+    if not total_match:
+        raise ValueError(f"{path.name} does not contain the expected Verizon bill summary.")
+    total = cents(total_match[1])
+    detail_pages = []
+    talk_pages = []
+    for page in reader.pages[3:]:
+        text = page.extract_text() or ""
+        if "Talk activity" in text:
+            talk_pages.append(text)
+        elif not talk_pages:
+            detail_pages.append(text)
+    lines = [line.strip() for text in detail_pages for line in text.splitlines()]
+    buckets = {}
+    for label, heading in BUCKETS:
+        amounts = [cents(match[1]) for line in lines if (match := re.fullmatch(re.escape(heading) + r"\s+" + MONEY, line))]
+        buckets[label] = sum(amounts)
+    if abs(sum(buckets.values()) - total) > 1:
+        raise ValueError(f"{path.name} did not reconcile: itemized charges do not equal the bill total.")
+    international = [cents(match[1]) for line in lines if (match := re.fullmatch(r"International minutes - Mobile\s+" + MONEY, line, re.I))]
+    perks = []
+    for line in lines:
+        if any(keyword in line for keyword in ("Google AI Pro", "Mobile Hotspot", "HotSpot Perk", "Disney+, Hulu", "Mobile + Home Perk Credit")):
+            match = re.search(MONEY + r"\s*$", line)
+            if match:
+                perks.append({"name": line[:match.start()].strip(), "amount": cents(match[1]) / 100})
+    call_count = sum(bool(CALL.match(line.strip())) for text in talk_pages for line in text.splitlines())
+    autopay = re.search(r"Auto Pay scheduled for\s+([A-Za-z]+\s+\d{1,2},\s+\d{4})", first, re.I)
+    due = re.search(r"Total due on\s+([A-Za-z]+\s+\d{1,2})\s+" + MONEY, first, re.I)
+    charges = re.search(r"This month's charges\s*" + MONEY, first, re.I)
+    prior_balance = re.search(r"Balance from last bill\s*" + MONEY, first, re.I)
+    bill_date = re.search(r"Bill date\s+([A-Za-z]+\s+\d{1,2},\s+\d{4})", first, re.I)
+    period = re.search(r"Billing period:\s*([^\n]+)", first, re.I)
+    return {
+        "fileName": path.name,
+        "billDate": bill_date.group(1) if bill_date else "",
+        "billingPeriod": period.group(1).strip() if period else "",
+        "dueDate": f"{due.group(1)}, {path.stem[-4:]}" if due else "",
+        "total": total / 100,
+        "currentCharges": cents(charges.group(1)) / 100 if charges else total / 100,
+        "previousBalance": cents(prior_balance.group(1)) / 100 if prior_balance else 0,
+        "buckets": {label: amount / 100 for label, amount in buckets.items()},
+        "internationalMobile": sum(international) / 100,
+        "talkRecords": call_count,
+        "autoPayDate": autopay.group(1) if autopay else "",
+        "perks": perks,
+    }
+
+
+def latest_bill_report(folder=BILL_FOLDER):
+    bills = dated_pdfs(folder)
+    if not bills:
+        raise FileNotFoundError(f"No MyBill_MM.DD.YYYY.pdf files were found in {folder}.")
+    bill_date, latest_path = bills[-1]
+    current = read_bill(latest_path)
+    previous = read_bill(bills[-2][1]) if len(bills) > 1 else None
+    current["month"] = bill_date.strftime("%Y-%m")
+    current["previousFileName"] = previous["fileName"] if previous else ""
+    current["previousTotal"] = previous["total"] if previous else None
+    current["change"] = round(current["total"] - previous["total"], 2) if previous else None
+    current["bucketChanges"] = {
+        label: round(current["buckets"][label] - previous["buckets"][label], 2)
+        for label, _ in BUCKETS
+    } if previous else {}
+    current["previousInternationalMobile"] = previous["internationalMobile"] if previous else None
+    current["usageNote"] = (
+        f"The PDF lists {current['talkRecords']} itemized call records. "
+        "It does not provide a reliable total for mobile data or text messages; review those in My Verizon. "
+        "Call records alone do not imply extra charges."
+    )
+    return current
+
+
+if __name__ == "__main__":
+    import json
+    print(json.dumps(latest_bill_report(), indent=2))
