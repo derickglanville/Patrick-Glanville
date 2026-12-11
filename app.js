@@ -9617,6 +9617,22 @@ function openAllBillDetail(key, metric = "index") {
   if (!allBillDetailDialog.open) allBillDetailDialog.showModal();
 }
 
+function describeProcessedVerizonBill(analysis) {
+  if (!analysis || analysis.change == null) return "Processed from the latest local PDF.";
+  const buckets = analysis.buckets || {};
+  const changes = analysis.bucketChanges || {};
+  const previousFileDate = String(analysis.previousFileName || "").match(/MyBill_(\d{2})\.\d{2}\.(\d{4})/);
+  const priorMonth = previousFileDate ? formatBudgetMonthLabel(`${previousFileDate[2]}-${previousFileDate[1]}`) : "the prior bill";
+  const direction = analysis.change < 0 ? "Down" : analysis.change > 0 ? "Up" : "Unchanged";
+  const changeText = analysis.change === 0 ? "" : ` ${formatCurrency(Math.abs(analysis.change))}`;
+  const internationalText = analysis.previousInternationalMobile == null ? "" : ` International mobile minutes changed from ${formatCurrency(analysis.previousInternationalMobile)} to ${formatCurrency(analysis.internationalMobile || 0)}.`;
+  const surchargeText = changes["Surcharges"] == null ? "" : ` Surcharges ${changes["Surcharges"] < 0 ? "fell" : "rose"} ${formatCurrency(Math.abs(changes["Surcharges"]))} to ${formatCurrency(buckets["Surcharges"] || 0)}.`;
+  const perkText = changes["Products and plan perks"] == null ? "" : ` Net perks ${changes["Products and plan perks"] < 0 ? "fell" : "rose"} ${formatCurrency(Math.abs(changes["Products and plan perks"]))} to ${formatCurrency(buckets["Products and plan perks"] || 0)}; see the perk charges and credits above.`;
+  const taxText = changes["Taxes and government fees"] == null ? "" : ` Taxes and government fees ${changes["Taxes and government fees"] < 0 ? "fell" : "rose"} ${formatCurrency(Math.abs(changes["Taxes and government fees"]))} to ${formatCurrency(buckets["Taxes and government fees"] || 0)}.`;
+  const planText = changes["Plans and account credits"] === 0 && changes["Net device payments"] === 0 ? " Plan and device charges stayed the same." : "";
+  return `${direction}${changeText} from ${priorMonth}.${internationalText}${surchargeText}${perkText}${taxText}${planText}`;
+}
+
 function renderCellphoneBillingHistoryDialog() {
   if (!cellphoneBillingHistoryBody) return;
   const analysis = state.verizonBillAnalysis;
@@ -9626,7 +9642,7 @@ function renderCellphoneBillingHistoryDialog() {
       month: analysis.month, total: Number(analysis.total), currentCharges: Number(analysis.currentCharges ?? analysis.total), previousBalance: Number(analysis.previousBalance || 0),
       billingPeriod: analysis.billingPeriod || "", dueDate: analysis.dueDate || "See PDF",
       autoPayDate: analysis.autoPayDate || "See PDF", pdfFile: analysis.fileName || "",
-      note: analysis.change == null ? "Processed from the latest local PDF." : `Changed ${formatSignedCurrency(analysis.change)} from the prior PDF; see the itemized analysis below.`
+      note: describeProcessedVerizonBill(analysis)
     };
     const existing = billHistory.findIndex(bill => bill.month === analysis.month);
     if (existing >= 0) billHistory[existing] = analyzedBill;
@@ -9688,6 +9704,7 @@ function renderCellphoneBillingHistoryDialog() {
     ].map(([id, label]) => `<button type="button" class="cellphone-review-tab" data-cellphone-review-tab="${id}" role="tab" aria-selected="${selectedVerizonReviewTab === id}">${label}</button>`).join("")}</nav>
     <div class="cellphone-review-tab-panel" data-cellphone-review-tab-panel="monthly"${selectedVerizonReviewTab === "monthly" ? "" : " hidden"}>
     ${analysis?.month === selectedBill.month ? `<section class="cellphone-bill-analysis"><h3>Latest PDF analysis · ${escapeHtml(analysis.fileName || "")}</h3><p><strong>${escapeHtml(formatCurrency(analysis.total))} due</strong>${analysis.previousTotal != null ? ` · ${escapeHtml(formatSignedCurrency(analysis.change))} versus ${escapeHtml(analysis.previousFileName || "previous bill")}` : ""}. Billing period: ${escapeHtml(analysis.billingPeriod || "See PDF")}. Auto Pay: ${escapeHtml(analysis.autoPayDate || "See PDF")}.</p><div class="cellphone-billing-table-wrap"><table class="cellphone-billing-table"><thead><tr><th>Charge or credit</th><th>Current</th><th>Change</th></tr></thead><tbody>${Object.entries(analysis.buckets || {}).map(([label, amount]) => `<tr><td>${escapeHtml(label)}</td><td>${escapeHtml(formatCurrency(amount))}</td><td>${analysis.bucketChanges?.[label] == null ? "—" : escapeHtml(formatSignedCurrency(analysis.bucketChanges[label]))}</td></tr>`).join("")}</tbody></table></div><p><strong>Usage and charge reasons:</strong> International mobile minutes were ${escapeHtml(formatCurrency(analysis.internationalMobile || 0))}${analysis.previousInternationalMobile == null ? "" : ` versus ${escapeHtml(formatCurrency(analysis.previousInternationalMobile))} previously`}. Changes in one-time usage, surcharges, perks, and taxes explain the total; see the rows above for their exact effects.</p><p>${escapeHtml(analysis.usageNote || "")}</p><p class="cellphone-billing-note">Amounts come from the itemized PDF sections and reconcile to the statement total. Processing uses the local helper on the home computer; this saved review is available on other devices after Admin data sync.</p></section>` : ""}
+    ${analysis?.month === selectedBill.month && Array.isArray(analysis.perks) && analysis.perks.length ? `<section class="cellphone-bill-analysis" aria-label="Perk charges and credits"><h3>Perk charges and credits</h3><p>These are the products and plan perks listed on the selected PDF. Positive amounts are charges; negative amounts are credits or discounts.</p><div class="cellphone-billing-table-wrap"><table class="cellphone-billing-table"><thead><tr><th>Perk</th><th>Charge or credit</th></tr></thead><tbody>${analysis.perks.map(perk => `<tr><td>${escapeHtml(perk.name || "")}</td><td>${escapeHtml(formatSignedCurrency(perk.amount || 0))}</td></tr>`).join("")}</tbody><tfoot><tr><th scope="row">Net perk charges</th><td>${escapeHtml(formatCurrency(analysis.buckets?.["Products and plan perks"] || 0))}</td></tr></tfoot></table></div>${analysis.bucketChanges?.["Products and plan perks"] == null ? "" : `<p>Net perks changed ${escapeHtml(formatSignedCurrency(analysis.bucketChanges["Products and plan perks"]))} from the prior statement.</p>`}</section>` : ""}
     <section class="cellphone-review-metrics" aria-label="${escapeAttribute(selectedMonthLabel)} bill summary">
       <article><span>Total due</span><strong>${escapeHtml(formatCurrency(selectedBill.total))}</strong><small>Auto Pay ${escapeHtml(selectedBill.autoPayDate)}</small></article>
       <article class="${changeTone}"><span>Change from ${escapeHtml(previousMonthLabel)}</span><strong>${previousBill ? escapeHtml(formatSignedCurrency(change)) : "Baseline"}</strong><small>${previousBill ? `${changePercent >= 0 ? "+" : ""}${changePercent.toFixed(1)}%` : "First saved bill"}</small></article>
