@@ -14,6 +14,16 @@ const spendingCategoryDocument = "admin-glanville-spending-categories";
 const spendingBaseCategories = ["Groceries", "Dining", "Transportation", "Utilities and subscriptions", "Medical", "Shopping and home", "Other / review", "Credit-card and loan payments", "Own-account transfer", "Deposit / other"];
 let spendingCategorySettings = { categories: [], overrides: {} };
 let spendingCategoryBusy = false;
+const spendingPendingCategoryKey = "admin-spending-pending-categories";
+function spendingPendingCategories() {
+  try {
+    const data = JSON.parse(localStorage.getItem(spendingPendingCategoryKey) || "{}");
+    return { categories: Array.isArray(data.categories) ? data.categories : [], overrides: data.overrides && typeof data.overrides === "object" ? data.overrides : {} };
+  } catch { return { categories: [], overrides: {} }; }
+}
+function spendingStorePendingCategories(pending) {
+  localStorage.setItem(spendingPendingCategoryKey, JSON.stringify(pending));
+}
 async function spendingCategoryKey(row) {
   const source = JSON.stringify([row.date, row.description, Number(row.deposit) || 0, Number(row.deduct) || 0]);
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source));
@@ -41,7 +51,30 @@ async function spendingLoadCategories() {
   const reference = client.doc(client.db, "tracker_state", spendingCategoryDocument);
   const snapshot = await client.getDocFromServer(reference);
   const data = snapshot.exists() ? snapshot.data() : {};
-  spendingCategorySettings = { categories: Array.isArray(data.categories) ? data.categories : [], overrides: data.overrides && typeof data.overrides === "object" ? data.overrides : {} };
+  const pending = spendingPendingCategories();
+  spendingCategorySettings = {
+    categories: [...new Set([...(Array.isArray(data.categories) ? data.categories : []), ...pending.categories])],
+    overrides: { ...(data.overrides && typeof data.overrides === "object" ? data.overrides : {}), ...pending.overrides }
+  };
+}
+async function spendingFlushCategories() {
+  const pending = spendingPendingCategories();
+  if (!pending.categories.length && !Object.keys(pending.overrides).length) return;
+  const client = await window.__firebaseInitPromise;
+  if (!client?.db) throw new Error("Firebase is not connected.");
+  const reference = client.doc(client.db, "tracker_state", spendingCategoryDocument);
+  const snapshot = await client.getDocFromServer(reference);
+  const remote = snapshot.exists() ? snapshot.data() : {};
+  const categories = [...new Set([...(Array.isArray(remote.categories) ? remote.categories : []), ...pending.categories])];
+  await client.setDoc(reference, { categories, overrides: pending.overrides, updatedAt: new Date().toISOString() }, { merge: true });
+  const verified = await client.getDocFromServer(reference);
+  const saved = verified.data() || {};
+  if (!Object.entries(pending.overrides).every(([key, category]) => saved.overrides?.[key] === category) ||
+      !pending.categories.every(category => saved.categories?.includes(category))) {
+    throw new Error("Firebase did not confirm the saved category.");
+  }
+  spendingStorePendingCategories({ categories: [], overrides: {} });
+  spendingCategorySettings = { categories: saved.categories || [], overrides: saved.overrides || {} };
 }
 function spendingCategoryChoices(selected) {
   const categories = [...new Set([...spendingBaseCategories, ...spendingCategorySettings.categories, selected])].filter(Boolean).sort((a, b) => a.localeCompare(b));
@@ -58,26 +91,28 @@ async function spendingChangeCategory(select) {
     if (category.length > 60) { alert("Use a category name of 60 characters or less."); select.value = previous; return; }
   }
   if (category === previous) return;
+  if (!key) { spendingSyncMessage = "This transaction has not finished loading. Try again."; renderSpending(); if (spendingTransactionsDialog?.open) renderSpendingTransactions(); return; }
   spendingCategoryBusy = true;
   select.disabled = true;
   try {
-    const client = await window.__firebaseInitPromise;
-    if (!client?.db) throw new Error("Firebase is not connected.");
-    const reference = client.doc(client.db, "tracker_state", spendingCategoryDocument);
-    const saved = await client.runTransaction(client.db, async transaction => {
-      const snapshot = await transaction.get(reference);
-      const data = snapshot.exists() ? snapshot.data() : {};
-      const categories = [...new Set([...(Array.isArray(data.categories) ? data.categories : []), category])];
-      const overrides = { ...(data.overrides || {}), [key]: category };
-      transaction.set(reference, { categories, overrides, updatedAt: new Date().toISOString() });
-      return { categories, overrides };
-    });
-    spendingCategorySettings = saved;
+    const pending = spendingPendingCategories();
+    pending.categories = [...new Set([...pending.categories, category])];
+    pending.overrides[key] = category;
+    spendingStorePendingCategories(pending);
+    spendingCategorySettings = {
+      categories: [...new Set([...spendingCategorySettings.categories, category])],
+      overrides: { ...spendingCategorySettings.overrides, [key]: category }
+    };
     await Promise.all([spendingApplyCategories(spendingPayload), spendingApplyCategories(spendingSearchPayload)]);
+    if (spendingPopupCategory === previous) spendingPopupCategory = "All";
+    if (spendingCategoryFilter === previous) spendingCategoryFilter = "All";
+    spendingSyncMessage = `Saving category as ${category}…`;
+    renderSpending();
+    if (spendingTransactionsDialog?.open) renderSpendingTransactions();
+    await spendingFlushCategories();
     spendingSyncMessage = `Category saved as ${category}.`;
   } catch (error) {
-    spendingSyncMessage = `Category was not saved: ${error.message || "Try again."}`;
-    select.value = previous;
+    spendingSyncMessage = `Category kept on this device; Firebase save is pending: ${error.message || "Try again when online."}`;
   } finally {
     spendingCategoryBusy = false;
     renderSpending();
@@ -459,8 +494,15 @@ async function loadSpending(month) {
     return;
   }
   try {
-    try { await spendingLoadCategories(); }
-    catch (error) { spendingSyncMessage = `Category edits may be outdated: ${error.message || "Firebase unavailable."}`; }
+    try { await spendingLoadCategories(); await spendingFlushCategories(); }
+    catch (error) {
+      const pending = spendingPendingCategories();
+      spendingCategorySettings = {
+        categories: [...new Set([...spendingCategorySettings.categories, ...pending.categories])],
+        overrides: { ...spendingCategorySettings.overrides, ...pending.overrides }
+      };
+      spendingSyncMessage = `Category sync is pending: ${error.message || "Firebase unavailable."}`;
+    }
     let payload;
     if (spendingIsLocal()) {
       try {
