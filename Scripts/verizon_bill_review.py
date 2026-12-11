@@ -19,6 +19,36 @@ BUCKETS = (
 )
 MONEY = r"(-?\$[\d,]+\.\d{2})"
 CALL = re.compile(r"^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+\d{1,2}:\d{2}\s+(?:AM|PM)\b")
+PHONE = re.compile(r"^\d{3}-\d{3}-\d{4}(?:\s+\([^)]*\))?$")
+
+
+def line_charges(lines, total):
+    """Read the statement's line totals, then reconcile them to the bill."""
+    account = next((cents(match[1]) for line in lines if (match := re.fullmatch(r"Account-wide charges & credits\s+" + MONEY, line))), 0)
+    starts = []
+    for index in range(len(lines) - 2):
+        charge = re.search(MONEY + r"$", lines[index])
+        if not charge:
+            continue
+        if lines[index + 1].startswith("Apple ") and PHONE.fullmatch(lines[index + 2]):
+            starts.append((index, index + 3, charge, lines[index + 1], lines[index + 2]))
+        elif PHONE.fullmatch(lines[index + 1]):
+            starts.append((index, index + 2, charge, "Device not listed", lines[index + 1]))
+    records = []
+    for position, (start, section_start, charge, device, number) in enumerate(starts):
+        section = lines[section_start:starts[position + 1][0] if position + 1 < len(starts) else len(lines)]
+        components = {}
+        for label, heading in BUCKETS:
+            components[label] = sum(cents(match[1]) for line in section if (match := re.fullmatch(re.escape(heading) + r"\s+" + MONEY, line)))
+        plan = next((section[i + 1] for i, line in enumerate(section[:-1]) if re.fullmatch(r"Plan\s+" + MONEY, line)), "")
+        plan = re.sub(r"\s+" + MONEY + r"$", "", plan)
+        amount = cents(charge[1])
+        components_match = abs(sum(components.values()) - amount) <= 1
+        records.append({"device": device, "number": number, "plan": plan, "amount": amount / 100,
+                        "components": {label: value / 100 for label, value in components.items()} if components_match else {}})
+    if not records or abs(account + sum(round(record["amount"] * 100) for record in records) - total) > 1:
+        raise ValueError("Line totals do not reconcile to the statement total.")
+    return records, account / 100
 
 
 def cents(value):
@@ -52,6 +82,8 @@ def read_bill(path):
     if not total_match:
         raise ValueError(f"{path.name} does not contain the expected Verizon bill summary.")
     total = cents(total_match[1])
+    charges = re.search(r"This month's charges\s*" + MONEY, first, re.I)
+    current_charges = cents(charges.group(1)) if charges else total
     detail_pages = []
     talk_pages = []
     for page in reader.pages[3:]:
@@ -61,12 +93,12 @@ def read_bill(path):
         elif not talk_pages:
             detail_pages.append(text)
     lines = [line.strip() for text in detail_pages for line in text.splitlines()]
+    line_items, account_wide = line_charges(lines, total)
     buckets = {}
     for label, heading in BUCKETS:
         amounts = [cents(match[1]) for line in lines if (match := re.fullmatch(re.escape(heading) + r"\s+" + MONEY, line))]
         buckets[label] = sum(amounts)
-    if abs(sum(buckets.values()) - total) > 1:
-        raise ValueError(f"{path.name} did not reconcile: itemized charges do not equal the bill total.")
+    bucket_reconciled = abs(sum(buckets.values()) - total) <= 1
     international = [cents(match[1]) for line in lines if (match := re.fullmatch(r"International minutes - Mobile\s+" + MONEY, line, re.I))]
     perks = []
     for line in lines:
@@ -77,7 +109,6 @@ def read_bill(path):
     call_count = sum(bool(CALL.match(line.strip())) for text in talk_pages for line in text.splitlines())
     autopay = re.search(r"Auto Pay scheduled for\s+([A-Za-z]+\s+\d{1,2},\s+\d{4})", first, re.I)
     due = re.search(r"Total due on\s+([A-Za-z]+\s+\d{1,2})\s+" + MONEY, first, re.I)
-    charges = re.search(r"This month's charges\s*" + MONEY, first, re.I)
     prior_balance = re.search(r"Balance from last bill\s*" + MONEY, first, re.I)
     bill_date = re.search(r"Bill date\s+([A-Za-z]+\s+\d{1,2},\s+\d{4})", first, re.I)
     period = re.search(r"Billing period:\s*([^\n]+)", first, re.I)
@@ -87,23 +118,29 @@ def read_bill(path):
         "billingPeriod": period.group(1).strip() if period else "",
         "dueDate": f"{due.group(1)}, {path.stem[-4:]}" if due else "",
         "total": total / 100,
-        "currentCharges": cents(charges.group(1)) / 100 if charges else total / 100,
+        "currentCharges": current_charges / 100,
         "previousBalance": cents(prior_balance.group(1)) / 100 if prior_balance else 0,
-        "buckets": {label: amount / 100 for label, amount in buckets.items()},
+        "buckets": {label: amount / 100 for label, amount in buckets.items()} if bucket_reconciled else {},
+        "bucketReconciled": bucket_reconciled,
         "internationalMobile": sum(international) / 100,
         "talkRecords": call_count,
         "autoPayDate": autopay.group(1) if autopay else "",
         "perks": perks,
+        "lineItems": line_items,
+        "accountWide": account_wide,
     }
 
 
-def latest_bill_report(folder=BILL_FOLDER):
+def bill_report(month=None, folder=BILL_FOLDER):
     bills = dated_pdfs(folder)
     if not bills:
         raise FileNotFoundError(f"No MyBill_MM.DD.YYYY.pdf files were found in {folder}.")
-    bill_date, latest_path = bills[-1]
+    index = len(bills) - 1 if month is None else next((i for i, (day, _) in enumerate(bills) if day.strftime("%Y-%m") == month), -1)
+    if index < 0:
+        raise FileNotFoundError(f"No Verizon PDF was found for {month}.")
+    bill_date, latest_path = bills[index]
     current = read_bill(latest_path)
-    previous = read_bill(bills[-2][1]) if len(bills) > 1 else None
+    previous = read_bill(bills[index - 1][1]) if index > 0 else None
     current["month"] = bill_date.strftime("%Y-%m")
     current["previousFileName"] = previous["fileName"] if previous else ""
     current["previousTotal"] = previous["total"] if previous else None
@@ -111,7 +148,7 @@ def latest_bill_report(folder=BILL_FOLDER):
     current["bucketChanges"] = {
         label: round(current["buckets"][label] - previous["buckets"][label], 2)
         for label, _ in BUCKETS
-    } if previous else {}
+    } if previous and current["bucketReconciled"] and previous["bucketReconciled"] else {}
     current["previousInternationalMobile"] = previous["internationalMobile"] if previous else None
     current["usageNote"] = (
         f"The PDF lists {current['talkRecords']} itemized call records. "
@@ -119,6 +156,10 @@ def latest_bill_report(folder=BILL_FOLDER):
         "Call records alone do not imply extra charges."
     )
     return current
+
+
+def latest_bill_report(folder=BILL_FOLDER):
+    return bill_report(folder=folder)
 
 
 if __name__ == "__main__":

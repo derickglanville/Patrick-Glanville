@@ -6,6 +6,7 @@ this process; the browser receives only the suggested percentage and reason.
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -15,7 +16,7 @@ from datetime import datetime
 from urllib.parse import parse_qs, urlparse
 
 from oil_tank_folder_sync import read_gauge
-from verizon_bill_review import latest_bill_report
+from verizon_bill_review import bill_report, latest_bill_report
 
 
 HOST = "127.0.0.1"
@@ -129,12 +130,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlparse(self.path)
-        if parsed.path == "/verizon-bill/latest":
+        if parsed.path in {"/verizon-bill/latest", "/verizon-bill"}:
             if self.headers.get("Origin", "null") not in ALLOWED_ORIGINS:
                 self._json(403, {"error": "This page is not allowed to read local bills."})
                 return
+            month = parse_qs(parsed.query).get("month", [""])[0]
+            if parsed.path == "/verizon-bill" and not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
+                self._json(400, {"error": "Provide a bill month as YYYY-MM."})
+                return
             try:
-                self._json(200, latest_bill_report())
+                self._json(200, bill_report(month) if month else latest_bill_report())
             except FileNotFoundError as error:
                 self._json(404, {"error": str(error)})
             except Exception as error:
