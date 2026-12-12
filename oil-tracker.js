@@ -478,47 +478,66 @@ function oilEfficiencyView(deliveries) {
 }
 
 function oilProjectionChartPoints(data, projection) {
-  if (!Number.isFinite(projection.percent)) return [];
-  const points = [{ date: oilIsoToday(), gallons: projection.current, actual: true }];
-  const day = oilDate(oilIsoToday());
-  for (let index = 1, gallons = projection.current; index <= 30; index++) {
-    gallons = Math.max(0, gallons - Math.max(0, projection.rates[day.getMonth()] || 0));
-    day.setDate(day.getDate() + 1);
-    points.push({ date: getLocalIsoDate(day), gallons, actual: false });
+  const today = oilIsoToday(), year = Number(today.slice(0, 4));
+  const startYear = today.slice(5) >= "09-01" ? year : year - 1;
+  const start = `${startYear}-09-01`, end = `${startYear + 1}-04-30`;
+  const readings = (data.readings || []).filter(row => row.date >= start && row.date <= end && row.date <= today)
+    .sort((a, b) => a.date.localeCompare(b.date) || String(a.time || "").localeCompare(String(b.time || "")))
+    .map(row => ({ date: row.date, gallons: data.capacity * row.percent / 100, kind: "reading", time: row.time }));
+  const forecast = [];
+  if (readings.length && Number.isFinite(projection.percent) && today <= end) {
+    const latest = readings.at(-1);
+    forecast.push({ ...latest, kind: "forecast start" });
+    let gallons = latest.gallons;
+    if (latest.date < today) {
+      gallons = projection.current;
+      forecast.push({ date: today, gallons, kind: "estimated now" });
+    }
+    const day = oilDate(today);
+    while (getLocalIsoDate(day) < end && gallons > 0) {
+      gallons = Math.max(0, gallons - Math.max(0, projection.rates[day.getMonth()] || 0));
+      day.setDate(day.getDate() + 1);
+      forecast.push({ date: getLocalIsoDate(day), gallons, kind: "forecast" });
+    }
   }
-  return points;
+  return { start, end, readings, forecast, deliveries: (data.deliveries || []).filter(row => row.date >= start && row.date <= end && row.date <= today) };
 }
 
 function renderOilProjectionChart() {
   const dialog = document.querySelector("#oilProjectionChartDialog");
   if (!dialog) return;
-  const data = oilData(), projection = oilProjection(data), points = oilProjectionChartPoints(data, projection);
-  if (!points.length) { dialog.innerHTML = `<div class="oil-daily-head"><h2>Tank level projection</h2><button type="button" class="icon-button" id="oilChartClose">×</button></div><p>Record a recent gauge reading and delivery history to see a projection.</p>`; dialog.querySelector("#oilChartClose").onclick = () => dialog.close(); return; }
+  const data = oilData(), projection = oilProjection(data), season = oilProjectionChartPoints(data, projection);
+  if (!season.readings.length) { dialog.innerHTML = `<div class="oil-daily-head"><h2>Cold-season tank trend</h2><button type="button" class="icon-button" id="oilChartClose">×</button></div><p>Record a gauge reading during this September–April season to see its progression.</p>`; dialog.querySelector("#oilChartClose").onclick = () => dialog.close(); return; }
   const width = 1040, height = 410, left = 68, right = 90, top = 25, bottom = 60;
   const plotWidth = width - left - right, plotHeight = height - top - bottom;
-  const x = index => left + index / 30 * plotWidth;
+  const startTime = oilDate(season.start).getTime(), endTime = oilDate(season.end).getTime();
+  const x = date => left + (oilDate(date).getTime() - startTime) / (endTime - startTime) * plotWidth;
   const y = gallons => top + (1 - gallons / data.capacity) * plotHeight;
-  const trace = points.map((point, index) => `${index ? "L" : "M"}${x(index).toFixed(1)},${y(point.gallons).toFixed(1)}`).join(" ");
+  const trace = rows => rows.map((point, index) => `${index ? "L" : "M"}${x(point.date).toFixed(1)},${y(point.gallons).toFixed(1)}`).join(" ");
   const zoneY = y(data.capacity * .25);
-  const threshold = ratio => { const index = points.findIndex(point => point.gallons <= data.capacity * ratio); return index < 0 ? "Beyond 30 days" : `${index} days · ${points[index].date}`; };
-  const display = index => `${points[index].date} · ${oilNumber(points[index].gallons, 1)} gal (${(points[index].gallons / data.capacity * 100).toFixed(1)}%)`;
-  dialog.innerHTML = `<div class="oil-daily-head"><div><h2>Tank level trend · 31-day projection</h2><p>Starts at the latest physical reading and uses historical seasonal usage. Future weather and deliveries may change the result.</p></div><button type="button" class="icon-button" id="oilChartClose" aria-label="Close chart">×</button></div>
-    <div class="oil-projection-summary"><div><small>Estimated now</small><strong>${oilNumber(projection.current, 1)} gal · ${projection.percent.toFixed(1)}%</strong></div><div><small>25% reserve</small><strong>${oilNumber(data.capacity * .25, 1)} gal</strong><span>${threshold(.25)}</span></div><div><small>20% tank level</small><strong>${oilNumber(data.capacity * .2, 1)} gal</strong><span>${threshold(.2)}</span></div></div>
-    <div class="oil-projection-chart-wrap"><svg class="oil-projection-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Projected tank gallons over 31 days, with 25, 50 and 75 percent reference lines">
+  const runOut = season.forecast.find(point => point.gallons <= 0);
+  const inspectPoints = [...season.readings, ...season.forecast.filter(point => point.kind !== "forecast start")];
+  const display = point => `${point.date}${point.time ? ` ${point.time}` : ""} · ${oilNumber(point.gallons, 1)} gal (${(point.gallons / data.capacity * 100).toFixed(1)}%) · ${point.kind === "reading" ? "Physical gauge reading" : point.kind === "estimated now" ? "Estimated now" : "Projection without a new delivery"}`;
+  const monthTicks = Array.from({ length: 8 }, (_, index) => { const month = new Date(Number(season.start.slice(0, 4)), 8 + index, 1); return { date: getLocalIsoDate(month), label: month.toLocaleString("en-US", { month: "short", year: "2-digit" }) }; });
+  dialog.innerHTML = `<div class="oil-daily-head"><div><h2>Tank level trend · full cold season</h2><p>September–April gauge readings and a seasonal-use projection from the latest reading. Future weather and deliveries may change the estimate.</p></div><button type="button" class="icon-button" id="oilChartClose" aria-label="Close chart">×</button></div>
+    <div class="oil-projection-summary"><div><small>Estimated now</small><strong>${oilNumber(projection.current, 1)} gal · ${projection.percent.toFixed(1)}%</strong></div><div><small>Saved readings this season</small><strong>${season.readings.length}</strong><span>${season.readings[0].date} to ${season.readings.at(-1).date}</span></div><div><small>Estimated empty without delivery</small><strong>${runOut ? runOut.date : "Not reached this season"}</strong><span>Projection ends at empty; future refills are not assumed.</span></div></div>
+    <div class="oil-projection-chart-wrap"><svg class="oil-projection-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Tank level from September through April, with physical readings, known deliveries, and projection until estimated empty">
       <rect x="${left}" y="${zoneY}" width="${plotWidth}" height="${top + plotHeight - zoneY}" class="oil-chart-low-zone"/>
       ${[0,.25,.5,.75,1].map(ratio => `<line x1="${left}" x2="${left + plotWidth}" y1="${y(data.capacity * ratio)}" y2="${y(data.capacity * ratio)}" class="${ratio ? "oil-chart-reference" : "oil-chart-axis"}"/><text x="${left - 10}" y="${y(data.capacity * ratio) + 5}" text-anchor="end">${oilNumber(data.capacity * ratio)} gal</text><text x="${left + plotWidth + 10}" y="${y(data.capacity * ratio) + 5}">${ratio * 100}%</text>`).join("")}
-      ${[0,5,10,15,20,25,30].map(index => `<line x1="${x(index)}" x2="${x(index)}" y1="${top}" y2="${top + plotHeight}" class="oil-chart-grid"/><text x="${x(index)}" y="${height - 22}" text-anchor="middle">${points[index].date.slice(5)}</text>`).join("")}
-      <path d="${trace}" class="oil-chart-projection-line"/>
-      ${points.filter((_, index) => index % 3 === 0 || index === 30).map(point => { const index = points.indexOf(point); return `<circle cx="${x(index)}" cy="${y(point.gallons)}" r="4" class="oil-chart-projection-dot"/>`; }).join("")}
-      <circle cx="${x(0)}" cy="${y(points[0].gallons)}" r="7" class="oil-chart-actual-dot"/>
-      <line class="oil-chart-cursor" x1="${x(0)}" x2="${x(0)}" y1="${top}" y2="${top + plotHeight}"/>
+      ${monthTicks.map(tick => `<line x1="${x(tick.date)}" x2="${x(tick.date)}" y1="${top}" y2="${top + plotHeight}" class="oil-chart-grid"/><text x="${x(tick.date)}" y="${height - 22}" text-anchor="middle">${tick.label}</text>`).join("")}
+      ${season.deliveries.map(item => `<path d="M${x(item.date) - 5},${top + 2} L${x(item.date) + 5},${top + 2} L${x(item.date)},${top + 12} Z" class="oil-chart-delivery"><title>Delivery ${item.date}: ${oilNumber(item.gallons, 1)} gal</title></path>`).join("")}
+      <path d="${trace(season.readings)}" class="oil-chart-reading-line"/>
+      <path d="${trace(season.forecast)}" class="oil-chart-projection-line"/>
+      ${season.readings.map(point => `<circle cx="${x(point.date)}" cy="${y(point.gallons)}" r="5" class="oil-chart-actual-dot"/>`).join("")}
+      ${season.forecast.filter((point, index) => index && (index % 7 === 0 || point === runOut)).map(point => `<circle cx="${x(point.date)}" cy="${y(point.gallons)}" r="3" class="oil-chart-projection-dot"/>`).join("")}
+      <line class="oil-chart-cursor" x1="${x(season.readings.at(-1).date)}" x2="${x(season.readings.at(-1).date)}" y1="${top}" y2="${top + plotHeight}"/>
       <rect class="oil-chart-hit" x="${left}" y="${top}" width="${plotWidth}" height="${plotHeight}" fill="transparent"/>
-    </svg></div><div class="oil-chart-readout" id="oilChartReadout" aria-live="polite">${display(0)}</div>
-    <div class="oil-chart-legend"><span>● Current tank estimate</span><span>● Projected tank level</span><span>-- 25%, 50%, 75% reference</span><span>Low fuel zone (≤25%)</span></div>
-    <p class="oil-daily-explain">Touch or move across the chart to inspect a day. This is a projection, not a physical reading. Check the tank gauge before ordering.</p>`;
+    </svg></div><div class="oil-chart-readout" id="oilChartReadout" aria-live="polite">${display(season.readings.at(-1))}</div>
+    <div class="oil-chart-legend"><span>● Blue: physical gauge readings</span><span>-- Orange: projected tank level</span><span>▼ Green: recorded delivery</span><span>-- 25%, 50%, 75% reference</span><span>Pink: low fuel (≤25%)</span></div>
+    <p class="oil-daily-explain">Touch or move across the chart to inspect a reading or projected day. The forecast stops at estimated empty and does not assume a future delivery. Check the physical gauge before ordering.</p>`;
   dialog.querySelector("#oilChartClose").onclick = () => dialog.close();
   const svg = dialog.querySelector(".oil-projection-chart"), cursor = dialog.querySelector(".oil-chart-cursor"), readout = dialog.querySelector("#oilChartReadout");
-  const inspect = event => { const box = svg.getBoundingClientRect(), px = (event.clientX - box.left) / box.width * width; const index = Math.max(0, Math.min(30, Math.round((px - left) / plotWidth * 30))); cursor.setAttribute("x1", x(index)); cursor.setAttribute("x2", x(index)); readout.textContent = display(index); };
+  const inspect = event => { const box = svg.getBoundingClientRect(), px = (event.clientX - box.left) / box.width * width; const point = inspectPoints.reduce((closest, candidate) => Math.abs(x(candidate.date) - px) < Math.abs(x(closest.date) - px) ? candidate : closest); cursor.setAttribute("x1", x(point.date)); cursor.setAttribute("x2", x(point.date)); readout.textContent = display(point); };
   svg.addEventListener("pointermove", inspect); svg.addEventListener("pointerdown", inspect);
 }
 
@@ -595,7 +614,7 @@ function renderOilDailyUsageDialog() {
   dialog.innerHTML = `<div class="oil-daily-head"><div><h2>Daily tank-level estimate</h2><p>Starting from the latest physical gauge reading, ${projection.latest?.date || "not recorded"}${projection.latest?.time ? ` at ${projection.latest.time}` : ""}.</p></div><button type="button" class="icon-button" id="oilDailyClose" aria-label="Close daily usage">×</button></div>
     <div class="oil-estimate-view-tabs" role="group" aria-label="Tank estimate view"><button type="button" id="oilShowDailyEstimate" class="${oilEstimateView === "daily" ? "active" : "ghost"}" aria-pressed="${oilEstimateView === "daily"}">Daily detail</button><button type="button" id="oilShowWeeklyEstimate" class="${oilEstimateView === "weekly" ? "active" : "ghost"}" aria-pressed="${oilEstimateView === "weekly"}">Weekly history (${archived.length} saved)</button></div>
     ${projection.status === "missing" || projection.status === "stale" || projection.status === "no-history" ? `<p class="oil-info">A recent gauge reading and delivery history are needed to simulate daily tank use.</p>${oilEstimateView === "weekly" ? weeklyTable : ""}` : `<div class="oil-daily-summary"><div><small>Estimated now</small><strong>${oilNumber(projection.current, 1)} gal · ${projection.percent.toFixed(1)}%</strong></div><div><small>Modeled use since reading</small><strong>${oilNumber(used, 1)} gal</strong></div><div><small>Observed-weather days</small><strong>${weatherDays} of ${daily.length}</strong></div></div>
-    <button type="button" id="oilOpenProjectionChart" class="oil-chart-open-button">View 31-day tank projection chart ↗</button>
+    <button type="button" id="oilOpenProjectionChart" class="oil-chart-open-button">View full cold-season tank chart ↗</button>
     <p class="oil-daily-explain">Each completed day subtracts an estimate based on historical delivery intervals and that day's Westchester Airport heating degree days. A missing observation uses the seasonal average. This is a simulation, not a new gauge reading.</p>
     ${oilEstimateView === "weekly" ? weeklyTable : `<div class="oil-table-wrap oil-daily-table-wrap"><table class="oil-table oil-daily-table"><thead><tr><th>Day modeled</th><th title="Daily average outdoor air temperature in °F, reported as avgt by ACIS for Westchester County Airport (KHPN). It represents the modeled day, not the current temperature or a thermostat reading. A dash means the daily observation is unavailable; the oil-use estimate then uses the seasonal average.">Temp ⓘ</th><th title="Heating degree days (HDD) measure how far the daily average temperature falls below 65°F: HDD = max(0, 65°F − daily average °F). A 45°F day has 20 HDD; a 70°F day has 0. The value comes from the Westchester Airport (KHPN) ACIS weather record. The oil estimate compares this day’s HDD with the historical average for that month; missing weather uses the seasonal average.">HDD ⓘ</th><th>Start</th><th>Delivered</th><th>Used</th><th>End</th><th>Change</th><th>Tank</th><th>Basis</th></tr></thead><tbody>${daily.length ? [...daily].reverse().map(row => `<tr><td>${row.date}</td><td>${Number.isFinite(row.weather?.temp) ? `${oilNumber(row.weather.temp, 1)}°F` : "—"}</td><td>${Number.isFinite(row.weather?.hdd) ? oilNumber(row.weather.hdd, 1) : "—"}</td><td>${oilNumber(row.starting, 1)}</td><td>${row.delivery ? `+${oilNumber(row.delivery, 1)}` : "—"}</td><td>${row.used ? `−${oilNumber(row.used, 2)}` : "—"}</td><td>${oilNumber(row.ending, 1)}</td><td>${row.ending - row.starting >= 0 ? "+" : "−"}${oilNumber(Math.abs(row.ending - row.starting), 2)} gal</td><td>${row.percent.toFixed(1)}%</td><td>${row.source}${row.dayFraction > 0 && row.dayFraction < 1 ? " · partial day" : ""}</td></tr>`).join("") : `<tr><td colspan="10">No completed day since the latest gauge reading. The next day's estimate will appear here.</td></tr>`}</tbody></table></div>`}`}
     <div class="oil-daily-actions"><a href="${OIL_DAILY_WEATHER_SOURCE}?sid=KHPN&date=${oilIsoToday()}&elems=avgt,hdd&output=json" target="_blank" rel="noopener">ACIS weather source</a><button type="button" id="oilDailyRefresh" class="ghost">Refresh weather</button></div>${oilDailyWeather.error ? `<p class="oil-price-error">Weather request failed: ${escapeHtml(oilDailyWeather.error)}. Seasonal estimates are shown where observations are unavailable.</p>` : ""}`;
