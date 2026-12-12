@@ -6701,6 +6701,9 @@ body[data-device-layout="tablet"] .budget-panel.is-admin-tablet-grid .budget-bil
 .oil-temp-day { display: grid; justify-items: center; padding: 2px 1px; border: 1px solid #c4d8e7; border-radius: 3px; background: #f1f8fc; white-space: nowrap; }
 .oil-temp-day small { font-size: .65rem; color: #4a6577; }
 .oil-temp-day strong { font-size: .72rem; color: #173f60; }
+.oil-temp-day em { color: #3d5f78; font-size: .66rem; font-style: normal; font-weight: 700; }
+.oil-temp-average { border-color: #8bb9a2; background: #e9f6ed; }
+.oil-temp-average strong { color: #176042; }
 .oil-readings-table .oil-reading-note-cell { line-height: 1.35; }
 .oil-readings-table td:last-child { display: table-cell; }
 .oil-reading-actions-wrap { display: flex; gap: 3px; }
