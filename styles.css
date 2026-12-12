@@ -6537,6 +6537,41 @@ body[data-device-layout="tablet"] .budget-panel.is-admin-tablet-grid .budget-bil
 .oil-photo-result p { margin: 7px 0; font-size: .84rem; }
 @media (max-width: 600px) { #oilGaugePhotoDialog { padding: 12px; } .oil-photo-controls { flex-direction: column; align-items: stretch; } .oil-tabs .oil-gauge-photo-button { width: 100%; margin-left: 0; } }
 .oil-kpis { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; margin-bottom: 14px; }
+.oil-usage-panel { grid-column: span 3; min-width: 0; overflow: hidden; border: 1px solid #a7c9de; border-radius: 13px; background: #f7fbff; box-shadow: 0 8px 24px rgba(19, 73, 114, .1); }
+.oil-usage-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: linear-gradient(90deg, #e6f5fa, #f5fbff); }
+.oil-kpis .oil-usage-metrics article { padding: 11px 13px; border: 0; border-right: 1px solid #c7deeb; border-bottom: 1px solid #c7deeb; border-radius: 0; background: transparent; }
+.oil-kpis .oil-usage-metrics article:last-child { border-right: 0; }
+.oil-kpis .oil-usage-metrics article strong { font-size: 1.18rem; }
+.oil-usage-chart { padding: 10px 14px 7px; background: linear-gradient(180deg, #f7fcff, #edf7fc); }
+.oil-usage-chart-heading { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
+.oil-usage-chart-heading h3 { margin: 0; color: #164865; font-size: .96rem; }
+.oil-usage-chart-heading p { margin: 2px 0 0; color: #5b7589; font-size: .69rem; }
+.oil-usage-chart-heading > span { padding: 4px 8px; border-radius: 999px; background: #fff0da; color: #915017; font-size: .7rem; font-weight: 800; white-space: nowrap; }
+.oil-usage-chart svg { display: block; width: 100%; height: auto; max-height: 210px; }
+.oil-usage-grid { stroke: #cbdfea; stroke-width: 1; }
+.oil-usage-axis, .oil-usage-date { fill: #55748c; font-size: 11px; font-weight: 800; }
+.oil-usage-bar rect { fill: url(#oilUsageBlue); }
+.oil-usage-bar.is-latest rect { fill: url(#oilUsageOrange); }
+.oil-usage-value { fill: #174668; font-size: 13px; font-weight: 900; }
+.oil-usage-bar.is-latest .oil-usage-value { fill: #a04b13; }
+.oil-usage-baseline { stroke: #a33b50; stroke-width: 2; stroke-dasharray: 6 4; }
+.oil-usage-chart-footer { display: flex; flex-wrap: wrap; gap: 4px 12px; color: #45677d; font-size: .68rem; }
+.oil-usage-chart-footer span { display: inline-flex; align-items: center; gap: 4px; }
+.oil-usage-chart-footer i { width: 9px; height: 9px; border-radius: 3px; background: #168db8; }
+.oil-usage-chart-footer i.is-latest { background: #ed8c32; }
+.oil-usage-baseline-label { color: #a33b50; font-weight: 800; }
+.oil-usage-chart-empty { display: grid; min-height: 160px; place-items: center; padding: 15px; color: #58758a; font-size: .8rem; }
+html[data-theme="dark"] .oil-usage-panel { background: #1a3043; border-color: #4c708a; }
+html[data-theme="dark"] .oil-usage-metrics { background: #233c50; }
+html[data-theme="dark"] .oil-kpis .oil-usage-metrics article { border-color: #496a80; }
+html[data-theme="dark"] .oil-usage-chart { background: linear-gradient(180deg, #1c3548, #182d40); }
+html[data-theme="dark"] .oil-usage-chart-heading h3, html[data-theme="dark"] .oil-usage-value { color: #d9f0fc; fill: #d9f0fc; }
+html[data-theme="dark"] .oil-usage-chart-heading p, html[data-theme="dark"] .oil-usage-chart-footer { color: #b7d0df; }
+html[data-theme="dark"] .oil-usage-axis, html[data-theme="dark"] .oil-usage-date { fill: #c1d9e8; }
+html[data-theme="dark"] .oil-usage-grid { stroke: #426178; }
+html[data-theme="dark"] .oil-usage-bar.is-latest .oil-usage-value { fill: #ffd19b; }
+@media (max-width: 720px) { .oil-kpis .oil-refill-group, .oil-usage-panel { grid-column: 1 / -1; } }
+@media (max-width: 540px) { .oil-usage-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } .oil-usage-chart { overflow-x: auto; } .oil-usage-chart svg { min-width: 540px; } .oil-usage-chart-heading { flex-wrap: wrap; } }
 .oil-kpis[hidden] { display: none; }
 .oil-summary-heading { display: flex; justify-content: flex-end; margin: 4px 0 8px; }
 .oil-summary-heading button { padding: 6px 10px; font-weight: 700; }
