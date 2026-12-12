@@ -6682,6 +6682,21 @@ body[data-device-layout="tablet"] .budget-panel.is-admin-tablet-grid .budget-bil
 .oil-toolbar, .oil-reading-form { display: flex; flex-wrap: wrap; align-items: end; gap: 9px; margin-bottom: 12px; }.oil-toolbar label, .oil-reading-form label, .oil-editor label { display: grid; gap: 4px; color: #38566d; font-size: .78rem; font-weight: 700; }.oil-toolbar label { flex: 1; }
 .oil-toolbar input, .oil-reading-form input, .oil-reading-form select, .oil-editor input { min-width: 0; margin: 0; }
 .oil-table-wrap { overflow: auto; max-height: 49vh; border: 1px solid #c6d6e3; border-radius: 8px; }.oil-table { border-collapse: collapse; width: 100%; min-width: 850px; font-size: .79rem; }.oil-table th { position: sticky; top: 0; background: #dcebf5; color: #173f60; text-align: left; z-index: 1; }.oil-table td, .oil-table th { border: 1px solid #bdcedc; padding: 6px 8px; white-space: nowrap; }.oil-table tbody tr:nth-child(even) { background: #f4f9fc; }.oil-table td:last-child { display: flex; gap: 4px; }.oil-table button { padding: 4px 7px; font-size: .72rem; }
+.oil-readings-wrap { max-height: none; overflow-x: hidden; }
+.oil-readings-table { min-width: 0; width: 100%; table-layout: fixed; font-size: .76rem; }
+.oil-readings-table col.oil-reading-date { width: 12%; }
+.oil-readings-table col.oil-reading-gauge { width: 6%; }
+.oil-readings-table col.oil-reading-gallons { width: 8%; }
+.oil-readings-table col.oil-reading-used { width: 8%; }
+.oil-readings-table col.oil-reading-days { width: 6%; }
+.oil-readings-table col.oil-reading-weather { width: 31%; }
+.oil-readings-table col.oil-reading-note { width: 20%; }
+.oil-readings-table col.oil-reading-actions { width: 9%; }
+.oil-readings-table td, .oil-readings-table th { padding: 5px 4px; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+.oil-readings-table .oil-reading-weather-cell { line-height: 1.35; }
+.oil-readings-table .oil-reading-note-cell { line-height: 1.35; }
+.oil-readings-table td:last-child { display: table-cell; }
+.oil-readings-table button { display: block; width: 100%; margin-bottom: 3px; padding: 3px; }
 .oil-editor { border: 1px solid #91bacb; border-radius: 9px; background: #ecf8fb; padding: 13px; margin-bottom: 12px; }.oil-editor h3 { margin: 0 0 10px; }.oil-editor-fields { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 9px; }.oil-form-actions { display: flex; gap: 7px; margin-top: 10px; }.oil-savings { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }.oil-savings h3 { color: #174d69; margin: 0 0 5px; }.oil-savings p { margin: 0; line-height: 1.5; }
 .oil-efficiency { display: grid; gap: 12px; }
 .oil-efficiency-intro p { margin: 0 0 12px; }
