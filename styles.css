@@ -6708,6 +6708,15 @@ body[data-device-layout="tablet"] .budget-panel.is-admin-tablet-grid .budget-bil
 .oil-reading-used-pill { border: 1px solid #f0c58c; background: #fff2dc; color: #84520a; }
 .oil-reading-gallons-value { color: #173f60; font-size: .88rem; }
 .oil-readings-table .oil-reading-weather-cell { line-height: 1.35; }
+.oil-temp-details summary { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; align-items: center; padding: 7px 9px; border: 1px solid #9ec1d7; border-radius: 7px; background: #eaf5fb; color: #23516e; cursor: pointer; list-style: none; }
+.oil-temp-details summary::-webkit-details-marker { display: none; }
+.oil-temp-details summary::before { content: "▸"; margin-right: 3px; }
+.oil-temp-details summary { grid-template-columns: auto 1fr auto; }
+.oil-temp-details[open] summary::before { content: "▾"; }
+.oil-temp-details summary span { font-weight: 800; }
+.oil-temp-details summary strong { color: #176042; white-space: nowrap; }
+.oil-temp-details summary small { grid-column: 2 / -1; color: #3f6882; font-size: .68rem; }
+.oil-temp-details[open] summary { margin-bottom: 5px; border-color: #76a9c9; background: #dceefa; }
 .oil-temp-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
 .oil-temp-day { display: grid; justify-items: center; padding: 4px 1px; border: 1px solid #bfd4e4; border-radius: 6px; background: linear-gradient(180deg, #fff, #ebf4fa); box-shadow: 0 1px 2px rgba(29, 73, 104, .08); white-space: nowrap; }
 .oil-temp-day small { font-size: .65rem; color: #4a6577; }
@@ -6736,6 +6745,10 @@ html[data-theme="dark"] .oil-temp-day small, html[data-theme="dark"] .oil-temp-d
 html[data-theme="dark"] .oil-temp-day strong { color: #f2f8ff; }
 html[data-theme="dark"] .oil-temp-average { background: #204a3b; border-color: #5ca980; }
 html[data-theme="dark"] .oil-temp-average strong { color: #b9efd1; }
+html[data-theme="dark"] .oil-temp-details summary { background: #25465d; border-color: #5c87a2; color: #e6f2fa; }
+html[data-theme="dark"] .oil-temp-details summary strong { color: #b9efd1; }
+html[data-theme="dark"] .oil-temp-details summary small { color: #c8dceb; }
+html[data-theme="dark"] .oil-temp-details[open] summary { background: #31556d; }
 @media (max-width: 700px) { .oil-temp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .oil-temp-day { white-space: normal; } }
 .oil-editor { border: 1px solid #91bacb; border-radius: 9px; background: #ecf8fb; padding: 13px; margin-bottom: 12px; }.oil-editor h3 { margin: 0 0 10px; }.oil-editor-fields { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 9px; }.oil-form-actions { display: flex; gap: 7px; margin-top: 10px; }.oil-savings { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }.oil-savings h3 { color: #174d69; margin: 0 0 5px; }.oil-savings p { margin: 0; line-height: 1.5; }
 .oil-efficiency { display: grid; gap: 12px; }
