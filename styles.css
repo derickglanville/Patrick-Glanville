@@ -6723,7 +6723,7 @@ body[data-device-layout="tablet"] .budget-panel.is-admin-tablet-grid .budget-bil
 .oil-temp-day strong { font-size: .72rem; color: #173f60; }
 .oil-temp-day em { color: #3d5f78; font-size: .66rem; font-style: normal; font-weight: 700; }
 .oil-temp-average { border-color: #80b69a; background: linear-gradient(180deg, #e9f8ef, #d7f0e1); }
-.oil-temp-average .oil-average-temp { color: #173f60; }
+.oil-temp-average .oil-average-temp { color: #b4232e; }
 .oil-temp-average .oil-average-hdd { color: #b4232e; font-weight: 900; }
 .oil-readings-table .oil-reading-note-cell { line-height: 1.45; color: #39536a; }
 .oil-readings-table td:last-child { display: table-cell; }
@@ -6754,7 +6754,7 @@ html[data-theme="dark"] .oil-temp-day { background: #263f55; border-color: #5473
 html[data-theme="dark"] .oil-temp-day small, html[data-theme="dark"] .oil-temp-day em { color: #c5d9e8; }
 html[data-theme="dark"] .oil-temp-day strong { color: #f2f8ff; }
 html[data-theme="dark"] .oil-temp-average { background: #204a3b; border-color: #5ca980; }
-html[data-theme="dark"] .oil-temp-average .oil-average-temp { color: #f2f8ff; }
+html[data-theme="dark"] .oil-temp-average .oil-average-temp { color: #ff858b; }
 html[data-theme="dark"] .oil-temp-average .oil-average-hdd { color: #ff858b; }
 html[data-theme="dark"] .oil-temp-details summary { background: #25465d; border-color: #5c87a2; color: #e6f2fa; }
 html[data-theme="dark"] .oil-temp-details summary small b { color: #ff858b; }
