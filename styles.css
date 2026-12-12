@@ -6574,6 +6574,9 @@ body[data-device-layout="tablet"] .budget-panel.is-admin-tablet-grid .budget-bil
 .oil-daily-trend-panel .oil-tank-trend svg { height: 76px; }
 .oil-tank-trend-empty { margin-top: 5px; color: #60768a; font-size: .7rem; }
 .oil-refill-group .oil-tank-estimate-note { font-size: .73rem; line-height: 1.3; }
+.oil-gauge-history-nav { display: flex; gap: 5px; margin-top: 7px; }
+.oil-gauge-history-nav button { flex: 1; min-width: 0; padding: 4px 2px; font-size: .69rem; }
+.oil-gauge-history-nav button:disabled { opacity: .5; cursor: default; }
 .oil-reading-save-status { min-height: 1.4em; margin: 8px 0 0; font-size: .82rem; font-weight: 700; color: #385c75; }
 .oil-reading-save-status.is-success { color: #146b48; }
 .oil-reading-save-status.is-error { color: #a82929; }
@@ -6689,14 +6692,20 @@ body[data-device-layout="tablet"] .budget-panel.is-admin-tablet-grid .budget-bil
 .oil-readings-table col.oil-reading-gallons { width: 8%; }
 .oil-readings-table col.oil-reading-used { width: 8%; }
 .oil-readings-table col.oil-reading-days { width: 6%; }
-.oil-readings-table col.oil-reading-weather { width: 31%; }
-.oil-readings-table col.oil-reading-note { width: 20%; }
-.oil-readings-table col.oil-reading-actions { width: 9%; }
+.oil-readings-table col.oil-reading-weather { width: 30%; }
+.oil-readings-table col.oil-reading-note { width: 18%; }
+.oil-readings-table col.oil-reading-actions { width: 12%; }
 .oil-readings-table td, .oil-readings-table th { padding: 5px 4px; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
 .oil-readings-table .oil-reading-weather-cell { line-height: 1.35; }
+.oil-temp-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
+.oil-temp-day { display: grid; justify-items: center; padding: 2px 1px; border: 1px solid #c4d8e7; border-radius: 3px; background: #f1f8fc; white-space: nowrap; }
+.oil-temp-day small { font-size: .65rem; color: #4a6577; }
+.oil-temp-day strong { font-size: .72rem; color: #173f60; }
 .oil-readings-table .oil-reading-note-cell { line-height: 1.35; }
 .oil-readings-table td:last-child { display: table-cell; }
-.oil-readings-table button { display: block; width: 100%; margin-bottom: 3px; padding: 3px; }
+.oil-reading-actions-wrap { display: flex; gap: 3px; }
+.oil-readings-table .oil-reading-actions-wrap button { flex: 1; min-width: 0; padding: 3px 1px; font-size: .68rem; }
+@media (max-width: 700px) { .oil-temp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .oil-temp-day { white-space: normal; } }
 .oil-editor { border: 1px solid #91bacb; border-radius: 9px; background: #ecf8fb; padding: 13px; margin-bottom: 12px; }.oil-editor h3 { margin: 0 0 10px; }.oil-editor-fields { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 9px; }.oil-form-actions { display: flex; gap: 7px; margin-top: 10px; }.oil-savings { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }.oil-savings h3 { color: #174d69; margin: 0 0 5px; }.oil-savings p { margin: 0; line-height: 1.5; }
 .oil-efficiency { display: grid; gap: 12px; }
 .oil-efficiency-intro p { margin: 0 0 12px; }
