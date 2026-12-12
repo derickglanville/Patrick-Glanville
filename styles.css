@@ -6731,6 +6731,15 @@ body[data-device-layout="tablet"] .budget-panel.is-admin-tablet-grid .budget-bil
 .oil-readings-table .oil-reading-actions-wrap button:hover { background: #dceefa; border-color: #88b7d4; }
 .oil-readings-table .oil-reading-actions-wrap .oil-delete-reading { color: #a33434; background: #fff3f3; border-color: #e8b7b7; }
 .oil-readings-table .oil-reading-actions-wrap .oil-delete-reading:hover { background: #ffe2e2; }
+.oil-reading-analysis { margin: 12px 0; padding: 12px 14px; border: 1px solid #d6b979; border-left: 4px solid #bd842c; border-radius: 9px; background: #fffbf1; color: #36465a; }
+.oil-reading-analysis h4 { margin: 0 0 9px; color: #624315; font-size: .92rem; }
+.oil-reading-analysis-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.oil-reading-analysis-metrics > div { padding: 9px 10px; border: 1px solid #ead7ad; border-radius: 7px; background: #fff; }
+.oil-reading-analysis-metrics small, .oil-reading-analysis-metrics strong, .oil-reading-analysis-metrics span { display: block; }
+.oil-reading-analysis-metrics small { color: #66768a; font-size: .72rem; }
+.oil-reading-analysis-metrics strong { margin: 3px 0; color: #224f6d; font-size: 1rem; }
+.oil-reading-analysis-metrics span { color: #4b6a7b; font-size: .75rem; }
+.oil-reading-analysis p { margin: 9px 0 0; font-size: .78rem; line-height: 1.45; }
 html[data-theme="dark"] .oil-readings-wrap { background: #172b3d; border-color: #4a6b83; }
 html[data-theme="dark"] .oil-readings-table { color: #e6f0f8; }
 html[data-theme="dark"] .oil-readings-table th { background: linear-gradient(180deg, #264d6b, #1b3851); color: #f2f8ff; border-bottom-color: #70bbd8; }
@@ -6749,6 +6758,12 @@ html[data-theme="dark"] .oil-temp-details summary { background: #25465d; border-
 html[data-theme="dark"] .oil-temp-details summary strong { color: #b9efd1; }
 html[data-theme="dark"] .oil-temp-details summary small { color: #c8dceb; }
 html[data-theme="dark"] .oil-temp-details[open] summary { background: #31556d; }
+html[data-theme="dark"] .oil-reading-analysis { background: #352e22; border-color: #947849; color: #e5e1d5; }
+html[data-theme="dark"] .oil-reading-analysis h4 { color: #f1d49b; }
+html[data-theme="dark"] .oil-reading-analysis-metrics > div { background: #243546; border-color: #6a5a3e; }
+html[data-theme="dark"] .oil-reading-analysis-metrics small, html[data-theme="dark"] .oil-reading-analysis-metrics span { color: #c6d7e4; }
+html[data-theme="dark"] .oil-reading-analysis-metrics strong { color: #e2f2fc; }
+@media (max-width: 700px) { .oil-reading-analysis-metrics { grid-template-columns: 1fr; } }
 @media (max-width: 700px) { .oil-temp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .oil-temp-day { white-space: normal; } }
 .oil-editor { border: 1px solid #91bacb; border-radius: 9px; background: #ecf8fb; padding: 13px; margin-bottom: 12px; }.oil-editor h3 { margin: 0 0 10px; }.oil-editor-fields { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 9px; }.oil-form-actions { display: flex; gap: 7px; margin-top: 10px; }.oil-savings { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }.oil-savings h3 { color: #174d69; margin: 0 0 5px; }.oil-savings p { margin: 0; line-height: 1.5; }
 .oil-efficiency { display: grid; gap: 12px; }
