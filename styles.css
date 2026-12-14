@@ -7342,8 +7342,8 @@ html[data-theme="dark"] .heating-boiler-photo summary { color: #d6ecfc; }
 .spending-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 12px 0; }
 .spending-controls .spending-import-button { background: #ffcc4d; color: #172c42; border: 2px solid #b16c08; box-shadow: 0 2px 0 #9c610d; font-weight: 800; }
 .spending-controls .spending-import-button:hover { background: #ffdd79; color: #10243a; }
-.spending-controls .spending-plan-button { background: #145c69; color: #fff; border: 2px solid #0a4450; font-weight: 800; }
-.spending-controls .spending-plan-button:hover { background: #1d7380; color: #fff; }
+.spending-controls .spending-plan-button { background: #9b2f80; color: #fff; border: 2px solid #6c1b59; box-shadow: 0 2px 0 #641b54; font-weight: 800; }
+.spending-controls .spending-plan-button:hover { background: #b33e96; color: #fff; }
 #spendingBudgetDialog { width: min(800px, 96vw); max-width: 96vw; max-height: 90vh; border: 1px solid #7ba7ba; border-radius: 14px; padding: 0; color: #173247; background: #f5fbff; }
 .spending-budget-dialog { padding: 18px; }
 .spending-budget-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 14px 0; }
@@ -7351,14 +7351,14 @@ html[data-theme="dark"] .heating-boiler-photo summary { color: #d6ecfc; }
 .spending-budget-totals span, .spending-budget-totals strong { display: block; }
 .spending-budget-totals span { font-size: .78rem; }
 .spending-budget-totals strong { margin-top: 4px; font-size: 1.15rem; }
-.spending-budget-row { display: grid; grid-template-columns: minmax(0, 1fr) 120px 120px auto; align-items: end; gap: 8px; margin: 8px 0; }
+.spending-budget-row, .spending-budget-total-row { display: grid; grid-template-columns: minmax(0, 1fr) 130px 82px; align-items: end; gap: 8px; margin: 8px 0; }
 .spending-budget-row label { display: grid; gap: 4px; font-weight: 700; font-size: .82rem; }
 .spending-budget-row input { width: 100%; box-sizing: border-box; padding: 9px; border: 1px solid #aac3d7; border-radius: 6px; }
-.spending-budget-running { display: grid; gap: 4px; min-height: 39px; padding: 4px 9px; box-sizing: border-box; border: 1px solid #8cbeb8; border-radius: 6px; background: #e7f5f0; color: #095348; }
-.spending-budget-running span { font-size: .69rem; font-weight: 700; }
-.spending-budget-running strong { font-size: .94rem; }
+.spending-budget-total-row { align-items: center; margin-top: 12px; padding-top: 10px; border-top: 2px solid #9ec7c2; color: #095348; }
+.spending-budget-total-row span { justify-self: end; font-size: .82rem; font-weight: 800; }
+.spending-budget-total-row strong { padding: 8px; border: 1px solid #8cbeb8; border-radius: 6px; background: #e7f5f0; font-size: 1.05rem; text-align: right; }
 .spending-budget-actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 15px; }
-@media (max-width: 600px) { .spending-budget-totals { grid-template-columns: 1fr 1fr; } .spending-budget-row { grid-template-columns: minmax(0, 1fr) 110px; } .spending-budget-running { grid-column: 1; } .spending-budget-row button { grid-column: 2; } }
+@media (max-width: 600px) { .spending-budget-totals { grid-template-columns: 1fr 1fr; } .spending-budget-row, .spending-budget-total-row { grid-template-columns: minmax(0, 1fr) 110px; } .spending-budget-row button { grid-column: 2; } .spending-budget-total-row span { grid-column: 1; } .spending-budget-total-row strong { grid-column: 2; } }
 .spending-controls label, .spending-target { display: grid; gap: 4px; font-weight: 700; }
 .spending-controls input, .spending-target input { padding: 8px; border: 1px solid #aac3d7; border-radius: 6px; }
 .spending-source, .spending-method { color: #415d70; font-size: .88rem; }
