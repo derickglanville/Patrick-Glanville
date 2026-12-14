@@ -10,5 +10,5 @@ $triggers = @(
     (New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(16).AddMinutes(30)))
 )
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 8) -MultipleInstances IgnoreNew
-Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $triggers -Settings $settings -Description 'At 9:30 AM and 4:30 PM, import posted Wells Fargo Checking CSV rows into the local approved workbook.' -Force | Out-Null
+Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $triggers -Settings $settings -Description 'At 9:30 AM and 4:30 PM, import posted Checking CSV rows and send encrypted Spending data to private Firebase Admin storage.' -Force | Out-Null
 Get-ScheduledTask -TaskName $TaskName | Select-Object TaskName, State

@@ -1,4 +1,4 @@
-"""Copy the latest 12 calendar months of Wells Fargo rows to Admin Firestore.
+"""Encrypt the latest Wells Fargo workbook and approved Checking rows for Admin Firestore.
 
 No transaction data is written to the Git repository. Run after updating
 Spending Data/Budget-New.xlsx, or install the scheduled task alongside it.
@@ -10,7 +10,7 @@ import hashlib
 import json
 import os
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -20,6 +20,7 @@ from openpyxl import load_workbook
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 WORKBOOK = Path(__file__).resolve().parent.parent / "Spending Data" / "Budget-New.xlsx"
+CHECKING_WORKBOOK = WORKBOOK.with_name("CheckingTransactions.xlsx")
 FIRESTORE_BASE = "https://firestore.googleapis.com/v1/projects/glanville-issue-tracker/databases/(default)/documents/tracker_state"
 ADMIN_PREFIX = "admin-glanville-spending"
 KEY_FILE = WORKBOOK.parent / ".spending-sync-key"
@@ -32,19 +33,31 @@ def row_fingerprint(row):
 
 
 def apply_balance_anchor(years):
-    if not BALANCE_ANCHOR_FILE.is_file():
-        return
-    anchor = json.loads(BALANCE_ANCHOR_FILE.read_text(encoding="utf-8"))
-    ordered = sorted((row for rows in years.values() for row in rows), key=lambda row: (row["date"], row["sheetRow"]))
-    matches = [index for index, row in enumerate(ordered) if row_fingerprint(row) == anchor["fingerprint"]]
-    if len(matches) != 1:
-        raise RuntimeError("The confirmed Wells Fargo balance row was not found exactly once; sync stopped without changing Firebase.")
-    running_cents = round(float(anchor["balance"]) * 100)
-    for row in ordered[matches[0]:]:
-        if row is not ordered[matches[0]]:
+    # Budget rows are newest first within a date; approved Checking rows follow them.
+    ordered = sorted((row for rows in years.values() for row in rows),
+                     key=lambda row: (row["date"], 1 if row["sheetRow"] >= 100000 else 0,
+                                      row["sheetRow"] if row["sheetRow"] >= 100000 else -row["sheetRow"]))
+    matches = []
+    anchor = None
+    if BALANCE_ANCHOR_FILE.is_file():
+        anchor = json.loads(BALANCE_ANCHOR_FILE.read_text(encoding="utf-8"))
+        matches = [index for index, row in enumerate(ordered) if row_fingerprint(row) == anchor["fingerprint"]]
+        if len(matches) > 1:
+            raise RuntimeError("The confirmed Wells Fargo balance row is ambiguous; sync stopped without changing Firebase.")
+    if matches:
+        anchor_index = matches[0]
+        running_cents = round(float(anchor["balance"]) * 100)
+    else:
+        numeric = [index for index, row in enumerate(ordered) if isinstance(row.get("balance"), (int, float))]
+        if not numeric:
+            raise RuntimeError("No confirmed Wells Fargo balance is available; sync stopped without changing Firebase.")
+        anchor_index = numeric[-1]
+        running_cents = round(float(ordered[anchor_index]["balance"]) * 100)
+    for row in ordered[anchor_index:]:
+        if row is not ordered[anchor_index]:
             running_cents += round((row["deposit"] or 0) * 100) - round((row["deduct"] or 0) * 100)
         row["confirmedRunningBalance"] = running_cents / 100
-    ordered[matches[0]]["balanceAnchor"] = True
+    ordered[anchor_index]["balanceAnchor"] = True
 
 
 def spending_category(description):
@@ -113,6 +126,36 @@ def transaction_rows():
                 "deposit": deposit, "deduct": deduct, "balance": balance,
                 "category": category, "kind": kind, "sheetRow": sheet_row,
             })
+        if CHECKING_WORKBOOK.is_file():
+            checking = load_workbook(CHECKING_WORKBOOK, read_only=True, data_only=True)
+            try:
+                approved = checking["Wells Fargo"]
+                counts = Counter(
+                    (row["date"], round(float(row["deposit"] or 0) - float(row["deduct"] or 0), 2))
+                    for rows in years.values() for row in rows
+                )
+                seen = Counter()
+                for sheet_row, values in enumerate(approved.iter_rows(min_row=2, max_col=7, values_only=True), start=2):
+                    date, description, deposit, deduct, _check, status, _source = values
+                    if not isinstance(date, datetime) or not description or str(status).strip().lower() != "posted":
+                        continue
+                    if not start_month <= date.strftime("%Y-%m") <= end_month:
+                        continue
+                    signed = round(float(deposit or 0) - float(deduct or 0), 2)
+                    key = date.strftime("%Y-%m-%d"), signed
+                    seen[key] += 1
+                    if not signed or seen[key] <= counts[key]:
+                        continue
+                    category, kind = spending_category(str(description)) if signed < 0 else ("Deposit / other", "other")
+                    years[date.year].append({
+                        "date": key[0], "description": str(description)[:180],
+                        "deposit": signed if signed > 0 else None,
+                        "deduct": -signed if signed < 0 else None,
+                        "balance": None, "category": category, "kind": kind,
+                        "sheetRow": 100000 + sheet_row,
+                    })
+            finally:
+                checking.close()
         for rows in years.values():
             rows.sort(key=lambda row: (row["date"], row["sheetRow"]), reverse=True)
         apply_balance_anchor(years)
@@ -172,13 +215,30 @@ def verify_document(year, expected_rows, key):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="Count rows without sending them")
+    parser.add_argument("--if-changed", action="store_true", help="Skip when Firebase already has the current workbooks")
     args = parser.parse_args()
     years, start_month, end_month = transaction_rows()
-    updated_at = datetime.fromtimestamp(WORKBOOK.stat().st_mtime, timezone.utc).isoformat()
+    source_time = max(WORKBOOK.stat().st_mtime, CHECKING_WORKBOOK.stat().st_mtime if CHECKING_WORKBOOK.is_file() else 0)
+    updated_at = datetime.fromtimestamp(source_time, timezone.utc).isoformat()
     total = sum(len(rows) for rows in years.values())
     if args.dry_run:
         print(f"Ready to sync {total} Wells Fargo rows from {start_month} through {end_month}; workbook updated {updated_at}.")
         return
+    if args.if_changed:
+        try:
+            with urlopen(f"{FIRESTORE_BASE}/{ADMIN_PREFIX}-index", timeout=20) as response:
+                old_fields = json.load(response).get("fields", {})
+            if (old_fields.get("updatedAt", {}).get("stringValue") == updated_at
+                    and old_fields.get("rowCount", {}).get("integerValue") == str(total)
+                    and old_fields.get("encrypted", {}).get("booleanValue") is True
+                    and "CheckingTransactions.xlsx" in old_fields.get("source", {}).get("stringValue", "")):
+                print("Encrypted Spending sync is already current.")
+                return
+        except HTTPError as error:
+            if error.code != 404:
+                raise RuntimeError(f"Could not check existing Firebase sync: HTTP {error.code}") from error
+        except URLError as error:
+            raise RuntimeError("Could not check the existing Firebase sync.") from error
     key = encryption_key()
     old_years = previous_years()
     for year, rows in years.items():
@@ -201,7 +261,7 @@ def main():
         "yearsJson": {"stringValue": json.dumps(list(years), separators=(",", ":"))},
         "updatedAt": {"stringValue": updated_at},
         "rowCount": {"integerValue": str(total)},
-        "source": {"stringValue": "Budget-New.xlsx · Wells Fargo"},
+        "source": {"stringValue": "Budget-New.xlsx · Wells Fargo + CheckingTransactions.xlsx · posted" if CHECKING_WORKBOOK.is_file() else "Budget-New.xlsx · Wells Fargo"},
         "encrypted": {"booleanValue": True},
         "startMonth": {"stringValue": start_month},
         "endMonth": {"stringValue": end_month},
