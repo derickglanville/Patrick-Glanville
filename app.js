@@ -4257,6 +4257,9 @@ function getFutureBudgetBillOverride(name = "", month = "") {
   const normalizedMonth = String(month || "").trim();
   const normalizedName = String(name || "").trim();
   if (normalizedName === ADMIN_SEPTEMBER_YORKTOWN_NAME) {
+    if (normalizedMonth === "2026-12") {
+      return { amount: 0, due: "2026-12-14", label: "Home Insurance · paid from another fund" };
+    }
     const match = /^(\d{4})-(\d{2})$/.exec(normalizedMonth);
     const recurring = match && ADMIN_RECURRING_YORKTOWN_PAYMENTS[match[2]];
     if (recurring && Number(match[1]) >= recurring.firstYear) {
