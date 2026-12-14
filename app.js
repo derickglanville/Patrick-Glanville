@@ -1479,12 +1479,13 @@ function buildYorktownTaxesSeed() {
     { id: "property-2024", description: "Property tax 2024", amount: 4137.46, dueDate: "2024-04-10", paidDate: "2024-04-11" },
     { id: "property-2025", description: "Property tax 2025", amount: 4770.12, dueDate: "2025-04-10", paidDate: "2025-04-10" },
     { id: "property-2026", description: "Property tax 2026", amount: 5032.12, dueDate: "2026-04-30", paidDate: "2026-04-30" },
-    { id: "property-2027", description: "Property tax 2027", amount: 5033.12, dueDate: "2027-04-30", paidDate: "" }
+    { id: "property-2027", description: "Property tax 2027", amount: 5032.19, dueDate: "2027-04-30", paidDate: "" },
+    { id: "school-2027-sep", description: "School tax 2027", amount: 4275.11, dueDate: "2027-09-15", paidDate: "" }
   ];
 }
 
 function normalizeYorktownTaxes(value) {
-  return (Array.isArray(value) ? value : buildYorktownTaxesSeed()).filter(Boolean).map(record => ({
+  const records = (Array.isArray(value) ? value : buildYorktownTaxesSeed()).filter(Boolean).map(record => ({
     id: String(record.id || crypto.randomUUID()),
     type: record.type === "property" || record.type === "school" ? record.type : /^property\b/i.test(String(record.description || "")) ? "property" : "school",
     description: String(record.description || "").trim(),
@@ -1492,6 +1493,17 @@ function normalizeYorktownTaxes(value) {
     dueDate: /^\d{4}-\d{2}-\d{2}$/.test(String(record.dueDate || "")) ? record.dueDate : "",
     paidDate: /^\d{4}-\d{2}-\d{2}$/.test(String(record.paidDate || "")) ? record.paidDate : ""
   })).filter(record => record.description && record.dueDate);
+  // Keep a rolling three-year window of the annual tax installments. Existing
+  // records, including paid dates and user edits, take precedence.
+  for (let year = 2027; year <= Math.max(2027, new Date().getFullYear() + 2); year++) {
+    const due = [
+      { type: "school", dueDate: `${year}-01-31`, amount: 4275.12, description: `School tax ${year - 1}`, id: `school-${year}-jan` },
+      { type: "property", dueDate: `${year}-04-30`, amount: 5032.19, description: `Property tax ${year}`, id: `property-${year}` },
+      { type: "school", dueDate: `${year}-09-15`, amount: 4275.11, description: `School tax ${year}`, id: `school-${year}-sep` }
+    ];
+    due.forEach(item => { if (!records.some(record => record.type === item.type && record.dueDate === item.dueDate)) records.push({ ...item, paidDate: "" }); });
+  }
+  return records;
 }
 
 function normalizeHospitalBill(value) {
@@ -4215,37 +4227,17 @@ const ADMIN_FUTURE_BILL_SCHEDULE = {
       amount: 4275.12,
       due: "2026-09-10"
     }
-  },
-  "2026-12": {
-    "Yorktown Taxes and Insurance": {
-      amount: 3592.00,
-      due: "2026-12-14"
-    }
-  },
-  "2027-01": {
-    "Yorktown Taxes and Insurance": {
-      amount: 4275.12,
-      due: "2027-01-31"
-    }
-  },
-  "2027-04": {
-    "Yorktown Taxes and Insurance": {
-      amount: 5033.12,
-      due: "2027-04-30"
-    }
   }
 };
-const ADMIN_SCHEDULED_BILL_MONTHS = {
-  "Yorktown Taxes and Insurance": new Set([
-    "2026-07",
-    "2026-09",
-    "2026-12",
-    "2027-01",
-    "2027-04"
-  ])
+const ADMIN_RECURRING_YORKTOWN_PAYMENTS = {
+  "01": { firstYear: 2027, day: "31", amount: 4275.12, label: "School Tax" },
+  "04": { firstYear: 2027, day: "30", amount: 5032.19, label: "Property Tax" },
+  "09": { firstYear: 2027, day: "15", amount: 4275.11, label: "School Tax" },
+  "12": { firstYear: 2026, day: "14", amount: 3600.72, label: "Home Insurance" }
 };
 const ADMIN_SEPTEMBER_YORKTOWN_RECOVERY_VERSION = 1;
 const ADMIN_SEPTEMBER_YORKTOWN_NAME = "Yorktown Taxes and Insurance";
+const ADMIN_YORKTOWN_ANNUAL_SCHEDULE_VERSION = 1;
 
 function isBeforeBudgetTrackingStart(month) {
   return String(month || "").trim() && String(month) < BUDGET_TRACKING_START_MONTH;
@@ -4262,18 +4254,24 @@ function isFutureBudgetBillLockedToDefault(name = "") {
 
 function getFutureBudgetBillOverride(name = "", month = "") {
   if (!isAdminClient()) return null;
-  const monthSchedule = ADMIN_FUTURE_BILL_SCHEDULE[String(month || "").trim()];
-  if (!monthSchedule) return null;
-  return monthSchedule[String(name || "").trim()] || null;
+  const normalizedMonth = String(month || "").trim();
+  const normalizedName = String(name || "").trim();
+  if (normalizedName === ADMIN_SEPTEMBER_YORKTOWN_NAME) {
+    const match = /^(\d{4})-(\d{2})$/.exec(normalizedMonth);
+    const recurring = match && ADMIN_RECURRING_YORKTOWN_PAYMENTS[match[2]];
+    if (recurring && Number(match[1]) >= recurring.firstYear) {
+      return { amount: recurring.amount, due: `${normalizedMonth}-${recurring.day}`, label: recurring.label };
+    }
+  }
+  return ADMIN_FUTURE_BILL_SCHEDULE[normalizedMonth]?.[normalizedName] || null;
 }
 
 function shouldIncludeAdminBillInMonth(name = "", month = "") {
   if (!isAdminClient()) return true;
   const normalizedName = String(name || "").trim();
   const normalizedMonth = String(month || "").trim();
-  const scheduledMonths = ADMIN_SCHEDULED_BILL_MONTHS[normalizedName];
-  if (!scheduledMonths) return true;
-  return scheduledMonths.has(normalizedMonth);
+  if (normalizedName !== ADMIN_SEPTEMBER_YORKTOWN_NAME) return true;
+  return normalizedMonth === "2026-07" || normalizedMonth === "2026-09" || Boolean(getFutureBudgetBillOverride(normalizedName, normalizedMonth));
 }
 
 function buildBudgetBillTemplate(sourceBill = {}, options = {}) {
@@ -4385,10 +4383,14 @@ function normalizeMonthlyBudgetEntry(entry, fallbackMonth = "", seed = getSeedDa
   const recoverSeptemberYorktown = isAdminClient()
     && month === "2026-09"
     && Number(entry?.adminSeptemberYorktownRecoveryVersion || 0) < ADMIN_SEPTEMBER_YORKTOWN_RECOVERY_VERSION;
-  const deletedBillKeys = recoverSeptemberYorktown
+  const restoreRequiredYorktown = isAdminClient()
+    && month >= "2026-12"
+    && Boolean(getFutureBudgetBillOverride(ADMIN_SEPTEMBER_YORKTOWN_NAME, month))
+    && Number(entry?.adminYorktownAnnualScheduleVersion || 0) < ADMIN_YORKTOWN_ANNUAL_SCHEDULE_VERSION;
+  const deletedBillKeys = recoverSeptemberYorktown || restoreRequiredYorktown
     ? storedDeletedBillKeys.filter(key => key !== yorktownTemplateKey)
     : storedDeletedBillKeys;
-  const deletedBillNames = recoverSeptemberYorktown
+  const deletedBillNames = recoverSeptemberYorktown || restoreRequiredYorktown
     ? storedDeletedBillNames.filter(name => name !== yorktownNormalizedName)
     : storedDeletedBillNames;
   const deletedBillKeySet = new Set(deletedBillKeys);
@@ -4439,13 +4441,21 @@ function normalizeMonthlyBudgetEntry(entry, fallbackMonth = "", seed = getSeedDa
     month,
     monthlyBudgetFund: zeroAmounts ? 0 : normalizeMoney(entry?.monthlyBudgetFund ?? fallback.monthlyBudgetFund),
     monthlyCashUsed: zeroAmounts ? 0 : normalizeMoney(entry?.monthlyCashUsed ?? fallback.monthlyCashUsed),
-    bills: normalizedBills.filter(bill => shouldIncludeAdminBillInMonth(bill?.name, month)),
+    bills: normalizedBills.filter(bill => shouldIncludeAdminBillInMonth(bill?.name, month)).map(bill => {
+      const schedule = month >= "2026-12" ? getFutureBudgetBillOverride(bill.name, month) : null;
+      if (!schedule || bill.name !== ADMIN_SEPTEMBER_YORKTOWN_NAME) return bill;
+      return { ...bill, amount: normalizeMoney(schedule.amount), due: schedule.due, hidden: false,
+        specialNote: bill.specialNote || `${schedule.label} · annual payment` };
+    }),
     copiedForwardFrom: entry?.copiedForwardFrom || "",
     deletedBillKeys,
     deletedBillNames,
     adminSeptemberYorktownRecoveryVersion: recoverSeptemberYorktown
       ? ADMIN_SEPTEMBER_YORKTOWN_RECOVERY_VERSION
-      : Number(entry?.adminSeptemberYorktownRecoveryVersion) || 0
+      : Number(entry?.adminSeptemberYorktownRecoveryVersion) || 0,
+    adminYorktownAnnualScheduleVersion: restoreRequiredYorktown
+      ? ADMIN_YORKTOWN_ANNUAL_SCHEDULE_VERSION
+      : Number(entry?.adminYorktownAnnualScheduleVersion) || 0
   };
   return sanitizeFutureMonthlyBudgetEntry(normalizedEntry, seed);
 }
