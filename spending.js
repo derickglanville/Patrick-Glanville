@@ -14,61 +14,6 @@ let spendingBudgetLoaded = false;
 let spendingBudgetMessage = "";
 let spendingBudgetMonth = "";
 const spendingBudgetDocument = month => `admin-glanville-spending-plan-${month}`;
-let spendingCreditPurchases = null;
-let spendingCreditPurchasesMonth = "";
-let spendingCreditPurchasesMessage = "";
-let spendingCreditPurchasesBusy = false;
-const spendingCreditPurchasesDocument = month => `admin-glanville-credit-purchases-${month}`;
-async function spendingLoadCreditPurchases(month) {
-  spendingCreditPurchases = null;
-  spendingCreditPurchasesMonth = "";
-  spendingCreditPurchasesMessage = "Loading saved purchases…";
-  try {
-    const client = await window.__firebaseInitPromise;
-    if (!client?.db) throw new Error("Firebase is unavailable.");
-    const reference = client.doc(client.db, "tracker_state", spendingCreditPurchasesDocument(month));
-    const snapshot = await client.getDocFromServer(reference);
-    if (spendingMonth !== month) return;
-    const saved = snapshot.exists() ? Number(snapshot.data().amount) : null;
-    spendingCreditPurchases = saved != null && Number.isFinite(saved) && saved >= 0 ? saved : null;
-    spendingCreditPurchasesMonth = month;
-    spendingCreditPurchasesMessage = spendingCreditPurchases == null ? "Enter card purchases from your statements." : "User-entered card purchases; saved in private Admin data.";
-  } catch (error) {
-    if (spendingMonth !== month) return;
-    spendingCreditPurchasesMessage = `Could not load card purchases: ${error.message}`;
-  }
-  if (spendingMonth === month) renderSpending();
-}
-async function spendingSaveCreditPurchases(source = spendingBody) {
-  if (spendingCreditPurchasesBusy) return;
-  const input = source?.querySelector("#spendingCreditPurchasesInput");
-  const amount = Number(input?.value);
-  if (!input || input.value === "" || !Number.isFinite(amount) || amount < 0) {
-    spendingCreditPurchasesMessage = "Enter a valid amount of $0 or more."; renderSpending(); return;
-  }
-  const month = spendingMonth;
-  spendingCreditPurchasesBusy = true;
-  spendingCreditPurchasesMessage = "Saving card purchases…";
-  try {
-    const client = await window.__firebaseInitPromise;
-    if (!client?.db) throw new Error("Firebase is unavailable.");
-    const reference = client.doc(client.db, "tracker_state", spendingCreditPurchasesDocument(month));
-    const savedAmount = Math.round(amount * 100) / 100;
-    await client.setDoc(reference, { month, amount: savedAmount, updatedAt: new Date().toISOString() });
-    const check = await client.getDocFromServer(reference);
-    if (!check.exists() || Number(check.data().amount) !== savedAmount) throw new Error("Saved amount could not be verified.");
-    if (spendingMonth === month) {
-      spendingCreditPurchases = savedAmount;
-      spendingCreditPurchasesMonth = month;
-      spendingCreditPurchasesMessage = "Saved to private Admin data.";
-    }
-  } catch (error) { if (spendingMonth === month) spendingCreditPurchasesMessage = `Save failed: ${error.message}`; }
-  spendingCreditPurchasesBusy = false;
-  if (spendingMonth === month) renderSpending();
-}
-spendingBody?.addEventListener("click", event => {
-  if (event.target.id === "spendingCreditPurchasesSave") spendingSaveCreditPurchases();
-});
 function spendingBudgetTotals() {
   const fund = Number(state.monthlyBudgets?.[spendingBudgetMonth]?.monthlyBudgetFund) || 0;
   const planned = spendingBudgetItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
@@ -295,14 +240,6 @@ spendingBody?.addEventListener("click", event => {
   const table = copy.querySelector(".spending-table-wrap");
   if (table) table.style.maxHeight = "none";
   dialog.append(close, copy);
-  dialog.addEventListener("click", async event => {
-    if (event.target.id !== "spendingCreditPurchasesSave") return;
-    await spendingSaveCreditPurchases(dialog);
-    const value = copy.querySelector(".spending-credit-purchases strong");
-    const message = copy.querySelector(".spending-credit-purchases small");
-    if (value && spendingCreditPurchasesMonth === spendingMonth && spendingCreditPurchases != null) value.textContent = spendingMoney(spendingCreditPurchases);
-    if (message) message.textContent = spendingCreditPurchasesMessage;
-  });
   document.body.append(dialog);
   dialog.addEventListener("close", () => { dialog.remove(); button.focus(); }, { once: true });
   dialog.showModal();
@@ -492,9 +429,8 @@ function spendingCardSection() {
     const status = !now ? "Missing from selected month — verify; not counted as paid off" : now.balance === 0 && before?.balance > 0 ? "Recorded at $0" : now.hidden ? "Hidden in bill view; still counted" : "Tracked";
     return { name: now?.name || before?.name || "Card", now: now?.balance, before: before?.balance, status };
   }).sort((a, b) => (b.now == null ? -1 : b.now) - (a.now == null ? -1 : a.now) || a.name.localeCompare(b.name));
-  const creditPurchasesCard = `<div class="spending-credit-purchases" ${spendingTip("User-entered total of new credit-card purchases for the selected month, based on card statements or card transaction lists. Card payments and balance changes are excluded. Not calculated from Wells Fargo checking transactions.")}><span>Total credit spending MTD ⓘ</span><strong>${spendingCreditPurchasesMonth === spendingMonth && spendingCreditPurchases != null ? spendingMoney(spendingCreditPurchases) : "—"}</strong><div class="spending-credit-entry"><input id="spendingCreditPurchasesInput" type="number" min="0" step="0.01" value="${spendingCreditPurchasesMonth === spendingMonth && spendingCreditPurchases != null ? spendingCreditPurchases : ""}" placeholder="Enter total" aria-label="Credit-card purchases for ${spendingEscape(spendingMonth)}"><button type="button" id="spendingCreditPurchasesSave" ${spendingCreditPurchasesBusy ? "disabled" : ""}>Save</button></div><small role="status">${spendingEscape(spendingCreditPurchasesMessage)}</small></div>`;
-  const adminDiffCard = `<div ${spendingTip(`Sum of the Admin Monthly Bills Diff column for ${visibleAdminBills.length} visible bills in ${spendingMonth}: current balance minus previous balance for each bill = ${spendingMoney(adminDiff)}. This can include loans and merchant accounts. A negative value means balances fell; it is not new credit-card spending.`)}><span>Admin bill Diff ⓘ</span><strong>${spendingMoney(adminDiff)}</strong><small>Net balance change, not card purchases</small></div>`;
-  return `<section class="spending-card"><h3>Credit-card progress <small>Saved Admin bill months, separate from Wells Fargo transactions</small></h3><div class="spending-metrics spending-card-metrics"><div ${spendingTip(`Count of saved ${spendingMonth} Admin bills whose type includes Credit or Merchant and whose current balance is above $0. Hidden cards are included; missing rows are not counted.`)}><span>Cards with a balance ⓘ</span><strong>${active.length}</strong></div><div ${spendingTip(`Sum of current balances on the ${active.length} saved ${spendingMonth} credit or merchant cards with balances above $0. Hidden cards are included. This comes from Admin bills, not the Wells Fargo sheet.`)}><span>Recorded balance ⓘ</span><strong>${spendingMoney(total)}</strong></div><div ${spendingTip(changeTip)}><span>Change from ${spendingEscape(previousMonth || "prior month")} ⓘ</span><strong>${priorTotal == null ? "—" : spendingMoney(total - priorTotal)}</strong></div>${adminDiffCard}${creditPurchasesCard}</div><p>Payments in Wells Fargo are cash outflows; the bill balance change also reflects charges, interest, and credits. Hidden cards remain in these totals. A missing card record is not proof of payoff.</p><div class="spending-table-wrap"><table><thead><tr><th>Card</th><th>${spendingEscape(previousMonth || "Earlier")}</th><th>${spendingEscape(spendingMonth)}</th><th>Change</th><th>Status</th></tr></thead><tbody>${rows.map(row => `<tr ${spendingTip(row.before == null || row.now == null ? `${row.name}: one month has no saved card record; no balance change or payoff is inferred.` : `${row.name}: ${spendingMoney(row.now)} selected-month current balance minus ${spendingMoney(row.before)} prior saved-month current balance = ${spendingMoney(row.now - row.before)}. This is a balance change, not a payment amount.`)}><th>${spendingEscape(row.name)}</th><td>${row.before == null ? "—" : spendingMoney(row.before)}</td><td>${row.now == null ? "—" : spendingMoney(row.now)}</td><td>${row.before == null || row.now == null ? "—" : spendingMoney(row.now - row.before)}</td><td>${spendingEscape(row.status)}</td></tr>`).join("") || `<tr><td colspan="5">No card records in this month.</td></tr>`}</tbody></table></div></section>`;
+  const adminDiffCard = `<div ${spendingTip(`Sum of the Admin Monthly Bills Diff column for ${visibleAdminBills.length} visible bills in ${spendingMonth}: current balance minus previous balance for each bill = ${spendingMoney(adminDiff)}. This can include loans and merchant accounts. A negative value means balances fell; it is not new credit-card spending.`)}><span>Admin bill Diff ⓘ</span><strong>${spendingMoney(adminDiff)}</strong></div>`;
+  return `<section class="spending-card"><h3>Credit-card progress <small>Saved Admin bill months, separate from Wells Fargo transactions</small></h3><div class="spending-metrics spending-card-metrics"><div ${spendingTip(`Count of saved ${spendingMonth} Admin bills whose type includes Credit or Merchant and whose current balance is above $0. Hidden cards are included; missing rows are not counted.`)}><span>Cards with a balance ⓘ</span><strong>${active.length}</strong></div><div ${spendingTip(`Sum of current balances on the ${active.length} saved ${spendingMonth} credit or merchant cards with balances above $0. Hidden cards are included. This comes from Admin bills, not the Wells Fargo sheet.`)}><span>Recorded balance ⓘ</span><strong>${spendingMoney(total)}</strong></div><div ${spendingTip(changeTip)}><span>Change from ${spendingEscape(previousMonth || "prior month")} ⓘ</span><strong>${priorTotal == null ? "—" : spendingMoney(total - priorTotal)}</strong></div>${adminDiffCard}</div><p>Payments in Wells Fargo are cash outflows; the bill balance change also reflects charges, interest, and credits. Hidden cards remain in these totals. A missing card record is not proof of payoff.</p><div class="spending-table-wrap"><table><thead><tr><th>Card</th><th>${spendingEscape(previousMonth || "Earlier")}</th><th>${spendingEscape(spendingMonth)}</th><th>Change</th><th>Status</th></tr></thead><tbody>${rows.map(row => `<tr ${spendingTip(row.before == null || row.now == null ? `${row.name}: one month has no saved card record; no balance change or payoff is inferred.` : `${row.name}: ${spendingMoney(row.now)} selected-month current balance minus ${spendingMoney(row.before)} prior saved-month current balance = ${spendingMoney(row.now - row.before)}. This is a balance change, not a payment amount.`)}><th>${spendingEscape(row.name)}</th><td>${row.before == null ? "—" : spendingMoney(row.before)}</td><td>${row.now == null ? "—" : spendingMoney(row.now)}</td><td>${row.before == null || row.now == null ? "—" : spendingMoney(row.now - row.before)}</td><td>${spendingEscape(row.status)}</td></tr>`).join("") || `<tr><td colspan="5">No card records in this month.</td></tr>`}</tbody></table></div></section>`;
 }
 
 function renderSpending() {
@@ -689,7 +625,6 @@ async function loadSpending(month) {
   spendingMonth = month;
   spendingError = "";
   spendingPayload = null;
-  spendingLoadCreditPurchases(month);
   renderSpending();
   if (!spendingInWindow(month)) {
     const window = spendingMonthWindow();
