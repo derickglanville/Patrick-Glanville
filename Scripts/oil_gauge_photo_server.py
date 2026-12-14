@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from datetime import datetime
@@ -25,6 +26,7 @@ MAX_BYTES = 12 * 1024 * 1024
 IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
 ALLOWED_ORIGINS = {"null", "http://127.0.0.1:5000", "http://localhost:5000", "https://derickglanville.github.io"}
 SPENDING_WORKBOOK = Path(__file__).resolve().parent.parent / "Spending Data" / "Budget-New.xlsx"
+CHECKING_WORKBOOK = SPENDING_WORKBOOK.with_name("CheckingTransactions.xlsx")
 
 
 def spending_category(description):
@@ -48,64 +50,97 @@ def spending_category(description):
     return "Other / review", "spending"
 
 
-def spending_data(month):
+def merged_spending_rows():
     from openpyxl import load_workbook
     if not SPENDING_WORKBOOK.is_file():
         raise FileNotFoundError("Spending Data/Budget-New.xlsx was not found on this computer.")
     workbook = load_workbook(SPENDING_WORKBOOK, read_only=True, data_only=True)
     try:
-        sheet = workbook["Wells Fargo"]
+        rows = []
         months = set()
-        transactions = []
-        for row in sheet.iter_rows(min_row=4, values_only=True):
-            date, description, deposit, deduct = row[1:5]
-            if not isinstance(date, datetime):
+        for sheet_row, values in enumerate(workbook["Wells Fargo"].iter_rows(min_row=4, values_only=True), start=4):
+            date, description, deposit, deduct, balance = values[1:6]
+            if not isinstance(date, datetime) or not description:
                 continue
-            period = date.strftime("%Y-%m")
-            months.add(period)
-            if period != month or not description:
+            signed = round(float(deposit or 0) - float(deduct or 0), 2)
+            if not signed:
                 continue
-            has_deduct = isinstance(deduct, (int, float)) and deduct > 0
-            has_deposit = isinstance(deposit, (int, float)) and deposit > 0
-            if not has_deduct and not has_deposit:
-                continue
-            category, kind = spending_category(str(description)) if has_deduct else ("Own-account transfer" if "ONLINE TRANSFER" in str(description).upper() else "Deposit / other", "deposit")
-            transactions.append({"date": date.strftime("%Y-%m-%d"), "description": str(description)[:140],
-                                 "deposit": round(float(deposit), 2) if has_deposit else None,
-                                 "deduct": round(float(deduct), 2) if has_deduct else None,
-                                 "amount": round(float(deduct), 2) if has_deduct else 0,
-                                 "category": category, "kind": kind})
-        return {"month": month, "months": sorted(months, reverse=True), "transactions": transactions, "source": "Budget-New.xlsx · Wells Fargo activity", "updatedAt": datetime.fromtimestamp(SPENDING_WORKBOOK.stat().st_mtime).isoformat(timespec="minutes")}
+            stamp = date.strftime("%Y-%m-%d")
+            months.add(stamp[:7])
+            rows.append({"date": stamp, "description": str(description)[:180], "signed": signed,
+                         "balance": round(float(balance), 2) if isinstance(balance, (int, float)) else None,
+                         "sheetRow": sheet_row})
     finally:
         workbook.close()
+    if CHECKING_WORKBOOK.is_file():
+        counts = Counter((row["date"], row["signed"]) for row in rows)
+        seen = Counter()
+        checking = load_workbook(CHECKING_WORKBOOK, read_only=True, data_only=True)
+        try:
+            for sheet_row, values in enumerate(checking["Wells Fargo"].iter_rows(min_row=2, max_col=7, values_only=True), start=2):
+                date, description, deposit, deduct, _check, status, _source = values
+                if not isinstance(date, datetime) or not description or str(status).strip().lower() != "posted":
+                    continue
+                signed = round(float(deposit or 0) - float(deduct or 0), 2)
+                stamp = date.strftime("%Y-%m-%d")
+                key = stamp, signed
+                seen[key] += 1
+                if not signed or seen[key] <= counts[key]:
+                    continue
+                months.add(stamp[:7])
+                rows.append({"date": stamp, "description": str(description)[:180], "signed": signed,
+                             "balance": None, "sheetRow": -(100000 + sheet_row)})
+        finally:
+            checking.close()
+    ordered = sorted(rows, key=lambda row: (row["date"], -row["sheetRow"]))
+    anchors = [index for index, row in enumerate(ordered) if row["balance"] is not None]
+    if anchors:
+        anchor_index = anchors[-1]
+        running = round(ordered[anchor_index]["balance"] * 100)
+        ordered[anchor_index]["balanceAnchor"] = True
+        for row in ordered[anchor_index + 1:]:
+            running += round(row["signed"] * 100)
+            row["confirmedRunningBalance"] = running / 100
+    rows.sort(key=lambda row: (row["date"], row["sheetRow"]), reverse=True)
+    return rows, sorted(months, reverse=True)
+
+
+def spending_data(month):
+    rows, months = merged_spending_rows()
+    transactions = []
+    for row in rows:
+        if row["date"][:7] != month:
+            continue
+        signed = row["signed"]
+        description = row["description"]
+        category, kind = spending_category(description) if signed < 0 else ("Own-account transfer" if "ONLINE TRANSFER" in description.upper() else "Deposit / other", "deposit")
+        transactions.append({"date": row["date"], "description": description[:140],
+                             "deposit": signed if signed > 0 else None,
+                             "deduct": -signed if signed < 0 else None,
+                             "amount": -signed if signed < 0 else 0,
+                             "confirmedRunningBalance": row.get("confirmedRunningBalance", row["balance"]),
+                             "balanceAnchor": row.get("balanceAnchor", False),
+                             "category": category, "kind": kind})
+    updated = max(SPENDING_WORKBOOK.stat().st_mtime, CHECKING_WORKBOOK.stat().st_mtime if CHECKING_WORKBOOK.is_file() else 0)
+    return {"month": month, "months": months, "transactions": transactions,
+            "source": "Budget-New.xlsx · Wells Fargo activity" + (" + CheckingTransactions.xlsx posted" if CHECKING_WORKBOOK.is_file() else ""),
+            "updatedAt": datetime.fromtimestamp(updated).isoformat(timespec="minutes")}
 
 
 def spending_search(query):
-    from openpyxl import load_workbook
-    if not SPENDING_WORKBOOK.is_file():
-        raise FileNotFoundError("Spending Data/Budget-New.xlsx was not found on this computer.")
     words = [word.casefold().rstrip("s") if len(word) > 4 else word.casefold() for word in query.split()]
     if not words:
         return {"query": query, "transactions": []}
-    workbook = load_workbook(SPENDING_WORKBOOK, read_only=True, data_only=True)
-    try:
-        matches = []
-        for number, row in enumerate(workbook["Wells Fargo"].iter_rows(min_row=4, values_only=True), start=4):
-            date, description, deposit, deduct, balance = row[1:6]
-            if not isinstance(date, datetime) or not description:
-                continue
-            haystack = str(description).casefold()
-            if not all(word in haystack for word in words):
-                continue
-            matches.append({"date": date.strftime("%Y-%m-%d"), "description": str(description)[:180],
-                            "deposit": round(float(deposit), 2) if isinstance(deposit, (int, float)) else None,
-                            "deduct": round(float(deduct), 2) if isinstance(deduct, (int, float)) else None,
-                            "balance": round(float(balance), 2) if isinstance(balance, (int, float)) else None,
-                            "sheetRow": number})
-        matches.sort(key=lambda item: (item["date"], item["sheetRow"]), reverse=True)
-        return {"query": query, "transactions": matches}
-    finally:
-        workbook.close()
+    rows, _months = merged_spending_rows()
+    matches = []
+    for row in rows:
+        if not all(word in row["description"].casefold() for word in words):
+            continue
+        signed = row["signed"]
+        matches.append({"date": row["date"], "description": row["description"],
+                        "deposit": signed if signed > 0 else None, "deduct": -signed if signed < 0 else None,
+                        "balance": row.get("confirmedRunningBalance", row["balance"]), "sheetRow": row["sheetRow"]})
+    return {"query": query, "transactions": matches}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -186,6 +221,20 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"ready": bool(os.environ.get("OPENAI_API_KEY"))})
 
     def do_POST(self):
+        if self.path == "/checking-csv-sync":
+            if self.headers.get("Origin", "null") not in {"null", "http://127.0.0.1:5000", "http://localhost:5000"}:
+                self._json(403, {"error": "Bank CSV import is available only on the home computer."})
+                return
+            try:
+                result = subprocess.run([sys.executable, str(Path(__file__).with_name("process_checking_csv.py")), "--force"],
+                                        capture_output=True, text=True, timeout=240, check=False)
+                if result.returncode:
+                    self._json(500, {"error": (result.stderr or result.stdout or "Checking CSV import failed.").strip()[-600:]})
+                else:
+                    self._json(200, {"message": (result.stdout or "Checking CSV import complete.").strip()[-600:]})
+            except subprocess.TimeoutExpired:
+                self._json(504, {"error": "Checking CSV import timed out; try again."})
+            return
         if self.path == "/spending-sync":
             if self.headers.get("Origin", "null") not in {"null", "http://127.0.0.1:5000", "http://localhost:5000"}:
                 self._json(403, {"error": "Sync is available only on the home computer."})

@@ -356,7 +356,7 @@ function spendingCardSection() {
 function renderSpending() {
   if (!spendingBody) return;
   if (spendingError && !spendingPayload) {
-    spendingBody.innerHTML = `<div class="spending-controls"><button type="button" id="spendingPrevMonth" class="ghost" ${spendingMonth <= spendingMonthWindow().first ? "disabled" : ""}>← Previous</button><label>Month <input id="spendingMonth" type="month" min="${spendingMonthWindow().first}" max="${spendingMonthWindow().last}" value="${spendingMonth}"></label><button type="button" id="spendingNextMonth" class="ghost" ${spendingMonth >= spendingMonthWindow().last ? "disabled" : ""}>Next →</button><button type="button" id="spendingRefresh" class="ghost">Refresh data</button><button type="button" id="spendingSyncNow" ${spendingSyncBusy ? "disabled" : ""}>${spendingIsLocal() ? "Load latest download & sync" : "Get latest synced data"}</button></div>
+    spendingBody.innerHTML = `<div class="spending-controls"><button type="button" id="spendingPrevMonth" class="ghost" ${spendingMonth <= spendingMonthWindow().first ? "disabled" : ""}>← Previous</button><label>Month <input id="spendingMonth" type="month" min="${spendingMonthWindow().first}" max="${spendingMonthWindow().last}" value="${spendingMonth}"></label><button type="button" id="spendingNextMonth" class="ghost" ${spendingMonth >= spendingMonthWindow().last ? "disabled" : ""}>Next →</button><button type="button" id="spendingRefresh" class="ghost">Refresh data</button><button type="button" id="spendingSyncNow" ${spendingSyncBusy ? "disabled" : ""}>${spendingIsLocal() ? "Load latest download & sync" : "Get latest synced data"}</button>${spendingIsLocal() ? `<button type="button" id="spendingImportChecking" ${spendingSyncBusy ? "disabled" : ""}>Import approved bank CSV</button>` : ""}</div>
       ${spendingSyncMessage ? `<p class="spending-source" role="status">${spendingEscape(spendingSyncMessage)}</p>` : ""}
       <p class="spending-error">${spendingEscape(spendingError)}</p>
       <form id="spendingUnlockForm" class="spending-unlock-form"><label>Wells Fargo sync key <input id="spendingUnlockKey" type="password" autocomplete="off" required placeholder="Paste the key from the home computer"></label><label class="spending-remember-key"><input id="spendingRememberKey" type="checkbox"> Remember on this device</label><button type="submit">Unlock transactions</button></form>
@@ -366,6 +366,7 @@ function renderSpending() {
     spendingBody.querySelector("#spendingMonth").onchange = event => loadSpending(event.target.value);
     spendingBody.querySelector("#spendingRefresh").onclick = refreshSpending;
     spendingBody.querySelector("#spendingSyncNow").onclick = syncSpendingNow;
+    spendingBody.querySelector("#spendingImportChecking")?.addEventListener("click", syncCheckingCsvNow);
     spendingBody.querySelector("#spendingUnlockForm").onsubmit = event => {
       event.preventDefault();
       const key = spendingBody.querySelector("#spendingUnlockKey").value.trim();
@@ -406,7 +407,7 @@ function renderSpending() {
     `Illustration only: 10% × (${discretionary.map(row => `${row.name} ${spendingMoney(row.total)}`).join(" + ") || "$0"}) = ${spendingMoney(possibleCut)}. This assumes those costs can actually be reduced; it is not guaranteed savings.`,
     "Other / review contains positive Wells Fargo deductions that did not match a category keyword. Open the transaction table to inspect them."
   ];
-  spendingBody.innerHTML = `<div class="spending-controls"><button type="button" id="spendingPrevMonth" class="ghost" ${spendingMonth <= spendingMonthWindow().first ? "disabled" : ""}>← Previous</button><label>Month <input id="spendingMonth" type="month" min="${spendingMonthWindow().first}" max="${spendingMonthWindow().last}" value="${spendingMonth}"></label><button type="button" id="spendingNextMonth" class="ghost" ${spendingMonth >= spendingMonthWindow().last ? "disabled" : ""}>Next →</button><button type="button" id="spendingRefresh" class="ghost">Refresh data</button><button type="button" id="spendingSyncNow" ${spendingSyncBusy ? "disabled" : ""}>${spendingIsLocal() ? "Load latest download & sync" : "Get latest synced data"}</button></div>
+  spendingBody.innerHTML = `<div class="spending-controls"><button type="button" id="spendingPrevMonth" class="ghost" ${spendingMonth <= spendingMonthWindow().first ? "disabled" : ""}>← Previous</button><label>Month <input id="spendingMonth" type="month" min="${spendingMonthWindow().first}" max="${spendingMonthWindow().last}" value="${spendingMonth}"></label><button type="button" id="spendingNextMonth" class="ghost" ${spendingMonth >= spendingMonthWindow().last ? "disabled" : ""}>Next →</button><button type="button" id="spendingRefresh" class="ghost">Refresh data</button><button type="button" id="spendingSyncNow" ${spendingSyncBusy ? "disabled" : ""}>${spendingIsLocal() ? "Load latest download & sync" : "Get latest synced data"}</button>${spendingIsLocal() ? `<button type="button" id="spendingImportChecking" ${spendingSyncBusy ? "disabled" : ""}>Import approved bank CSV</button>` : ""}</div>
     <p class="spending-source">Source: <strong>Budget-New.xlsx → Wells Fargo</strong> · ${spendingPayload?.updatedAt ? `Workbook updated ${spendingEscape(spendingUpdatedTime(spendingPayload.updatedAt))}` : "Local workbook connection needed"}. Only this worksheet is included for now.<br>Home computer file: <span class="spending-file-location">${spendingEscape(spendingWorkbookPath)}</span></p>
     ${spendingSyncMessage ? `<p class="spending-source" role="status">${spendingEscape(spendingSyncMessage)}</p>` : ""}
     ${spendingSearchView()}
@@ -422,6 +423,7 @@ function renderSpending() {
   spendingBody.querySelector("#spendingMonth").onchange = event => loadSpending(event.target.value);
   spendingBody.querySelector("#spendingRefresh").onclick = refreshSpending;
   spendingBody.querySelector("#spendingSyncNow").onclick = syncSpendingNow;
+    spendingBody.querySelector("#spendingImportChecking")?.addEventListener("click", syncCheckingCsvNow);
   spendingBody.querySelector("#spendingTarget").onchange = event => { localStorage.setItem(goalKey, String(Math.max(0, Number(event.target.value) || 0))); renderSpending(); };
   spendingBody.querySelector("#spendingCategoryFilter").onchange = event => { spendingCategoryFilter = event.target.value; renderSpending(); };
   spendingBody.querySelector("#openSpendingTransactions").onclick = () => { spendingPopupCategory = spendingCategoryFilter; spendingPopupDescriptionFilter = spendingDescriptionFilter; spendingPopupSearch = ""; renderSpendingTransactions(); spendingTransactionsDialog?.showModal(); };
@@ -438,10 +440,11 @@ function renderSpendingTransactions() {
     (!spendingPopupDescriptionFilter || row.description === spendingPopupDescriptionFilter) &&
     (!spendingPopupSearch || `${row.date} ${row.description} ${row.category}`.toLowerCase().includes(spendingPopupSearch.toLowerCase())))
     .sort((a, b) => b.date.localeCompare(a.date));
-  spendingTransactionsBody.innerHTML = `<div class="spending-popup-controls"><label>Search <input id="spendingPopupSearch" type="search" placeholder="Merchant or description" value="${spendingEscape(spendingPopupSearch)}"></label><label>Category <select id="spendingPopupCategory"><option>All</option>${categories.map(category => `<option value="${spendingEscape(category)}" ${category === spendingPopupCategory ? "selected" : ""}>${spendingEscape(category)}</option>`).join("")}</select></label><button type="button" id="spendingPopupSync" ${spendingSyncBusy ? "disabled" : ""}>${spendingIsLocal() ? "Load latest download & sync" : "Get latest synced data"}</button></div><p>${spendingEscape(spendingMonth)} · ${rows.length} transactions · ${spendingMoney(rows.reduce((sum, row) => sum + (row.deduct || 0), 0))} deducted · ${spendingMoney(rows.reduce((sum, row) => sum + (row.deposit || 0), 0))} deposited</p>${spendingSyncMessage ? `<p class="spending-source">${spendingEscape(spendingSyncMessage)}</p>` : ""}<div class="spending-popup-table spending-table-wrap">${spendingActivityTable(rows, "No matching transactions.", { sourceRows: all, description: spendingPopupDescriptionFilter, category: spendingPopupCategory, scope: "popup" })}</div>`;
+  spendingTransactionsBody.innerHTML = `<div class="spending-popup-controls"><label>Search <input id="spendingPopupSearch" type="search" placeholder="Merchant or description" value="${spendingEscape(spendingPopupSearch)}"></label><label>Category <select id="spendingPopupCategory"><option>All</option>${categories.map(category => `<option value="${spendingEscape(category)}" ${category === spendingPopupCategory ? "selected" : ""}>${spendingEscape(category)}</option>`).join("")}</select></label><button type="button" id="spendingPopupSync" ${spendingSyncBusy ? "disabled" : ""}>${spendingIsLocal() ? "Load latest download & sync" : "Get latest synced data"}</button>${spendingIsLocal() ? `<button type="button" id="spendingPopupImportChecking" ${spendingSyncBusy ? "disabled" : ""}>Import approved bank CSV</button>` : ""}</div><p>${spendingEscape(spendingMonth)} · ${rows.length} transactions · ${spendingMoney(rows.reduce((sum, row) => sum + (row.deduct || 0), 0))} deducted · ${spendingMoney(rows.reduce((sum, row) => sum + (row.deposit || 0), 0))} deposited</p>${spendingSyncMessage ? `<p class="spending-source">${spendingEscape(spendingSyncMessage)}</p>` : ""}<div class="spending-popup-table spending-table-wrap">${spendingActivityTable(rows, "No matching transactions.", { sourceRows: all, description: spendingPopupDescriptionFilter, category: spendingPopupCategory, scope: "popup" })}</div>`;
   spendingTransactionsBody.querySelector("#spendingPopupSearch").oninput = event => { const start = event.target.selectionStart; spendingPopupSearch = event.target.value; renderSpendingTransactions(); const input = spendingTransactionsBody.querySelector("#spendingPopupSearch"); input.focus(); input.setSelectionRange(start, start); };
   spendingTransactionsBody.querySelector("#spendingPopupCategory").onchange = event => { spendingPopupCategory = event.target.value; renderSpendingTransactions(); };
   spendingTransactionsBody.querySelector("#spendingPopupSync").onclick = syncSpendingNow;
+  spendingTransactionsBody.querySelector("#spendingPopupImportChecking")?.addEventListener("click", syncCheckingCsvNow);
 }
 document.querySelector("#closeSpendingTransactionsDialog")?.addEventListener("click", () => spendingTransactionsDialog?.close());
 
@@ -500,6 +503,31 @@ async function syncSpendingNow() {
     spendingSyncMessage = error instanceof TypeError && spendingIsLocal()
       ? "Cannot reach the home-computer sync helper. Existing transactions are still shown; restart the Home Heating Oil Gauge Photo Reader task, then try again."
       : error.message || "Sync failed. Check that the home computer helper is running.";
+  } finally {
+    spendingSyncBusy = false;
+    renderSpending();
+    if (spendingTransactionsDialog?.open) renderSpendingTransactions();
+  }
+}
+
+async function syncCheckingCsvNow() {
+  if (spendingSyncBusy || !spendingIsLocal()) return;
+  spendingSyncBusy = true;
+  spendingSyncMessage = "Importing posted Checking CSV transactions…";
+  renderSpending();
+  if (spendingTransactionsDialog?.open) renderSpendingTransactions();
+  try {
+    const response = await fetch("http://127.0.0.1:8765/checking-csv-sync", { method: "POST", cache: "no-store" });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Checking CSV import failed.");
+    spendingSyncMessage = result.message || "Posted bank transactions imported and synced.";
+    spendingIndexPromise = null;
+    spendingYearCache.clear();
+    await loadSpending(spendingMonth);
+  } catch (error) {
+    spendingSyncMessage = error instanceof TypeError
+      ? "Cannot reach the home-computer import helper. Restart the Home Heating Oil Gauge Photo Reader task, then retry."
+      : error.message || "Checking CSV import failed.";
   } finally {
     spendingSyncBusy = false;
     renderSpending();
