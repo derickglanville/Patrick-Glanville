@@ -9902,7 +9902,7 @@ function renderCellphoneBillingHistoryDialog() {
     selectedVerizonPdfFile = null;
     selectedVerizonPdfMonth = "";
     renderCellphoneBillingHistoryDialog();
-    if (!Array.isArray(state.verizonBillReviews?.[selectedVerizonBillingMonth]?.discounts)) processVerizonBill(selectedVerizonBillingMonth);
+    if (!isMobileVerizonDevice() && !Array.isArray(state.verizonBillReviews?.[selectedVerizonBillingMonth]?.discounts)) processVerizonBill(selectedVerizonBillingMonth);
   });
   cellphoneBillingHistoryBody.querySelectorAll("[data-verizon-month-step]").forEach(button => {
     button.addEventListener("click", () => {
@@ -9912,7 +9912,7 @@ function renderCellphoneBillingHistoryDialog() {
       selectedVerizonPdfFile = null;
       selectedVerizonPdfMonth = "";
       renderCellphoneBillingHistoryDialog();
-      if (!Array.isArray(state.verizonBillReviews?.[selectedVerizonBillingMonth]?.discounts)) processVerizonBill(selectedVerizonBillingMonth);
+      if (!isMobileVerizonDevice() && !Array.isArray(state.verizonBillReviews?.[selectedVerizonBillingMonth]?.discounts)) processVerizonBill(selectedVerizonBillingMonth);
     });
   });
   cellphoneBillingHistoryBody.querySelectorAll("[data-cellphone-review-tab]").forEach(button => {
@@ -9950,7 +9950,7 @@ function renderCellphoneBillingHistoryDialog() {
       selectedVerizonPdfFile = null;
       selectedVerizonPdfMonth = "";
       renderCellphoneBillingHistoryDialog();
-      if (!Array.isArray(state.verizonBillReviews?.[selectedVerizonBillingMonth]?.discounts)) processVerizonBill(selectedVerizonBillingMonth);
+      if (!isMobileVerizonDevice() && !Array.isArray(state.verizonBillReviews?.[selectedVerizonBillingMonth]?.discounts)) processVerizonBill(selectedVerizonBillingMonth);
     };
     row.addEventListener("click", selectBill);
     row.addEventListener("keydown", event => {
@@ -10107,19 +10107,44 @@ function downloadAttCancellationLetterHtml() {
 function openCellphoneBillingHistory() {
   if (!isAdminClient() || !cellphoneBillingHistoryDialog) return;
   const mobile = isMobileVerizonDevice();
-  if (mobile) selectedVerizonReviewTab = "devices";
+  const selectLatestMobileBill = () => {
+    const latestReview = Object.keys(state.verizonBillReviews || {}).sort().at(-1) || "";
+    const latestDevices = state.verizonDeviceHistory?.latestMonth || "";
+    selectedVerizonBillingMonth = latestReview;
+    selectedVerizonReviewTab = latestReview && latestReview >= latestDevices ? "monthly" : "devices";
+  };
+  if (mobile) selectLatestMobileBill();
   renderCellphoneBillingHistoryDialog();
   cellphoneBillingHistoryDialog.showModal();
-  if (mobile && !state.verizonDeviceHistory?.months?.length && supabaseEnabled && !pendingLocalSharedSaveAt && !sharedSaveInFlight) {
-    pullLatestSharedState().then(() => {
-      if (cellphoneBillingHistoryDialog.open) renderCellphoneBillingHistoryDialog();
+  if (mobile && supabaseEnabled && !pendingLocalSharedSaveAt && !sharedSaveInFlight) {
+    refreshMobileVerizonReviewFromAdmin().then(() => {
+      if (cellphoneBillingHistoryDialog.open) {
+        selectLatestMobileBill();
+        renderCellphoneBillingHistoryDialog();
+      }
     }).catch(error => {
       verizonDeviceHistoryStatus = `Could not refresh Admin device history: ${error?.message || error}`;
       if (cellphoneBillingHistoryDialog.open) renderCellphoneBillingHistoryDialog();
     });
   } else if (!mobile) {
     syncVerizonDeviceHistory();
-    if (!Array.isArray(state.verizonBillReviews?.[selectedVerizonBillingMonth]?.discounts)) processVerizonBill(selectedVerizonBillingMonth);
+    if (!isMobileVerizonDevice() && !Array.isArray(state.verizonBillReviews?.[selectedVerizonBillingMonth]?.discounts)) processVerizonBill(selectedVerizonBillingMonth);
+  }
+}
+
+async function refreshMobileVerizonReviewFromAdmin() {
+  const docRef = supabaseClient.doc(supabaseClient.db, SUPABASE_TABLE, getSupabaseStateId());
+  const snapshot = await (supabaseClient.getDocFromServer || supabaseClient.getDoc)(docRef);
+  const remote = snapshot.data()?.state;
+  if (!snapshot.exists() || !remote || !Array.isArray(remote.verizonDeviceHistory?.months)) {
+    throw new Error("The shared Verizon device history is unavailable.");
+  }
+  state.verizonDeviceHistory = remote.verizonDeviceHistory;
+  if (remote.verizonBillReviews && typeof remote.verizonBillReviews === "object") {
+    state.verizonBillReviews = remote.verizonBillReviews;
+  }
+  if (remote.verizonBillAnalysis && typeof remote.verizonBillAnalysis === "object") {
+    state.verizonBillAnalysis = remote.verizonBillAnalysis;
   }
 }
 
