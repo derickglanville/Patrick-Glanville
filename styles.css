@@ -5662,6 +5662,7 @@ body[data-device-layout="compact"] .budget-panel-popout .budget-bill-list-simple
   background: #f8fbff;
 }
 .cellphone-device-balances { margin: 18px 0 4px; padding: 15px; border: 1px solid #9fc8df; border-radius: 10px; background: #f4faff; }
+.cellphone-device-latest-banner { margin: 8px 0 12px; padding: 9px 11px; border: 1px solid #a9cfe4; border-radius: 7px; background: #edf8ff; color: #174f73; font-size: .82rem; font-weight: 700; }
 .cellphone-device-balances-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .cellphone-device-balances-head span { color: #407aa0; font-size: .7rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
 .cellphone-device-balances-head h3 { margin: 3px 0; color: #173f63; }
@@ -5688,7 +5689,7 @@ body[data-device-layout="compact"] .budget-panel-popout .budget-bill-list-simple
 .cellphone-device-history-table tbody tr:first-child { background: #e8f6ed; font-weight: 800; }
 .cellphone-device-balances .cellphone-billing-note { margin: 9px 0 0; }
 .cellphone-device-mobile-list { display: none; }
-@media (max-width: 700px) {
+@media (max-width: 700px), (pointer: coarse) {
   .cellphone-device-balances { padding: 12px; }
   .cellphone-device-balances-actions button { display: none; }
   .cellphone-device-desktop-table, .cellphone-device-history { display: none; }
@@ -5709,6 +5710,7 @@ body[data-device-layout="compact"] .budget-panel-popout .budget-bill-list-simple
 }
 @media (max-width: 600px) { .cellphone-device-balances-head { align-items: flex-start; flex-direction: column; } .cellphone-device-balances-actions { flex-wrap: wrap; } }
 html[data-theme="dark"] .cellphone-device-balances { background: #1c3045; border-color: #51758e; }
+html[data-theme="dark"] .cellphone-device-latest-banner { background: #234259; border-color: #51758e; color: #e7f4ff; }
 html[data-theme="dark"] .cellphone-device-balances-head h3 { color: #e7f4ff; }
 html[data-theme="dark"] .cellphone-device-balances-head p, html[data-theme="dark"] .cellphone-device-balance-table td:first-child small { color: #b9ccda; }
 html[data-theme="dark"] .cellphone-device-balances-head > strong { background: #284a5f; color: #d7f0ff; }

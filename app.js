@@ -9685,13 +9685,19 @@ function renderVerizonDeviceBalances(analysis, selectedBill) {
     return `<details class="cellphone-device-mobile-card"><summary><span><strong>${escapeHtml(device.device || "Device")}</strong><small>${escapeHtml(device.number || "")}</small></span><span class="cellphone-device-mobile-amount">${escapeHtml(formatCurrency(latest.balance))}<small>${points.length > 1 ? `${reduction >= 0 ? "−" : "+"}${escapeHtml(formatCurrency(Math.abs(reduction)))} since first bill` : "First saved bill"}</small></span></summary><div class="cellphone-device-mobile-months">${[...points].reverse().map(point => `<div><span>${escapeHtml(formatBudgetMonthLabel(point.month))}${Number.isFinite(Number(point.installment)) && Number.isFinite(Number(point.total)) ? `<small>Payment ${Number(point.installment)} of ${Number(point.total)}</small>` : ""}</span><strong>${escapeHtml(formatCurrency(point.balance))}</strong></div>`).join("")}</div></details>`;
   }).join("")}</div>` : "";
   const historyTable = months.length > 1 && historyDevices.length ? `<div class="cellphone-device-history"><h4>Monthly device balance history</h4><p>Newest bill first. A dash means the device was not listed with an installment balance on that bill.</p><div class="cellphone-billing-table-wrap"><table class="cellphone-billing-table cellphone-device-history-table"><thead><tr><th>Bill month</th>${historyDevices.map(item => `<th title="${escapeAttribute(`${item.device} · ${item.number}`)}">${escapeHtml(item.device)}<small>${escapeHtml(item.number)}</small></th>`).join("")}<th>Total</th></tr></thead><tbody>${[...months].reverse().map(month => `<tr><th scope="row">${escapeHtml(formatBudgetMonthLabel(month.month))}</th>${historyDevices.map(item => { const value = month.devices.find(device => device.key === item.key)?.remainingBalance; return `<td>${Number.isFinite(Number(value)) ? escapeHtml(formatCurrency(Number(value))) : "—"}</td>`; }).join("")}<td><strong>${escapeHtml(formatCurrency(month.devices.filter(device => historyDevices.some(item => item.key === device.key)).reduce((sum, item) => sum + Number(item.remainingBalance || 0), 0)))}</strong></td></tr>`).join("")}</tbody></table></div></div>` : "";
-  return `<section class="cellphone-device-balances" aria-label="Remaining device balances"><div class="cellphone-device-balances-head"><div><span>Device payment agreements</span><h3>Balance remaining on each device</h3><p>${escapeHtml(formatBudgetMonthLabel(deviceBillMonth))} statement · ${balances.length ? `${balances.length} financed devices` : "Balances have not been loaded yet"}</p></div><div class="cellphone-device-balances-actions">${balances.length ? `<strong>${escapeHtml(formatCurrency(total))}<small>total remaining</small></strong>` : ""}<button type="button" class="ghost" id="syncVerizonDeviceHistoryBtn" ${verizonDeviceHistoryRefreshInFlight ? "disabled" : ""}>${verizonDeviceHistoryRefreshInFlight ? "Reading PDFs…" : "Sync balances from bill folder"}</button></div></div><p class="cellphone-device-sync-status" role="status">${escapeHtml(verizonDeviceHistoryStatus || (state.verizonDeviceHistory?.syncedAt ? `History saved to Admin data on ${new Date(state.verizonDeviceHistory.syncedAt).toLocaleString()}.` : "On the home computer, sync the local bills to show current and past device balances."))}</p>${balances.length ? `${mobileHistory}<div class="cellphone-billing-table-wrap cellphone-device-desktop-table"><table class="cellphone-billing-table cellphone-device-balance-table"><thead><tr><th>Line</th><th>Device</th><th>Payment</th><th>Remaining</th><th>Change since first bill</th><th>Trend</th></tr></thead><tbody>${balances.map(item => { const points = pointsFor(item), first = Number(points[0]?.value), current = Number(item.remainingBalance), reduction = first - current; return `<tr><td>${escapeHtml(item.number || "")}</td><td>${escapeHtml(item.device || "Device")}</td><td>${Number.isFinite(Number(item.paymentNumber)) && Number.isFinite(Number(item.paymentTotal)) ? `${Number(item.paymentNumber)} of ${Number(item.paymentTotal)}` : "—"}</td><td><strong>${escapeHtml(formatCurrency(current))}</strong></td><td>${points.length > 1 ? `${reduction >= 0 ? "−" : "+"}${escapeHtml(formatCurrency(Math.abs(reduction)))}` : "—"}</td><td>${sparkline(points)}</td></tr>`; }).join("")}</tbody><tfoot><tr><th colspan="3" scope="row">Total stated remaining</th><td>${escapeHtml(formatCurrency(total))}</td><td colspan="2"></td></tr></tfoot></table></div>${historyTable}<p class="cellphone-billing-note">Balances are installment amounts stated on ${escapeHtml(source)}. Monthly promotional credits can lower the bill without reducing the stated device payoff balance. Historical balances come from the saved PDF statements.</p>` : `<p>The app will read the PDFs on the home computer and save the results to Admin data. If it cannot connect, restart the local bill reader and use the sync button.</p>`}</section>`;
+  const syncButton = isMobileVerizonDevice() ? "" : `<button type="button" class="ghost" id="syncVerizonDeviceHistoryBtn" ${verizonDeviceHistoryRefreshInFlight ? "disabled" : ""}>${verizonDeviceHistoryRefreshInFlight ? "Reading PDFs…" : "Sync balances from bill folder"}</button>`;
+  return `<section class="cellphone-device-balances" aria-label="Remaining device balances"><div class="cellphone-device-balances-head"><div><span>Device payment agreements</span><h3>Balance remaining on each device</h3><p>${escapeHtml(formatBudgetMonthLabel(deviceBillMonth))} statement · ${balances.length ? `${balances.length} financed devices` : "Balances have not been loaded yet"}</p></div><div class="cellphone-device-balances-actions">${balances.length ? `<strong>${escapeHtml(formatCurrency(total))}<small>total remaining</small></strong>` : ""}${syncButton}</div></div><p class="cellphone-device-sync-status" role="status">${escapeHtml(verizonDeviceHistoryStatus || (state.verizonDeviceHistory?.syncedAt ? `History saved to Admin data on ${new Date(state.verizonDeviceHistory.syncedAt).toLocaleString()}.` : "On the home computer, sync the local bills to show current and past device balances."))}</p>${balances.length ? `${mobileHistory}<div class="cellphone-billing-table-wrap cellphone-device-desktop-table"><table class="cellphone-billing-table cellphone-device-balance-table"><thead><tr><th>Line</th><th>Device</th><th>Payment</th><th>Remaining</th><th>Change since first bill</th><th>Trend</th></tr></thead><tbody>${balances.map(item => { const points = pointsFor(item), first = Number(points[0]?.value), current = Number(item.remainingBalance), reduction = first - current; return `<tr><td>${escapeHtml(item.number || "")}</td><td>${escapeHtml(item.device || "Device")}</td><td>${Number.isFinite(Number(item.paymentNumber)) && Number.isFinite(Number(item.paymentTotal)) ? `${Number(item.paymentNumber)} of ${Number(item.paymentTotal)}` : "—"}</td><td><strong>${escapeHtml(formatCurrency(current))}</strong></td><td>${points.length > 1 ? `${reduction >= 0 ? "−" : "+"}${escapeHtml(formatCurrency(Math.abs(reduction)))}` : "—"}</td><td>${sparkline(points)}</td></tr>`; }).join("")}</tbody><tfoot><tr><th colspan="3" scope="row">Total stated remaining</th><td>${escapeHtml(formatCurrency(total))}</td><td colspan="2"></td></tr></tfoot></table></div>${historyTable}<p class="cellphone-billing-note">Balances are installment amounts stated on ${escapeHtml(source)}. Monthly promotional credits can lower the bill without reducing the stated device payoff balance. Historical balances come from the saved PDF statements.</p>` : `<p>${isMobileVerizonDevice() ? "No device history has loaded from Admin data. Reopen this page after its shared data finishes syncing." : "Read the PDFs on the home computer and save the results to Admin data using the sync button."}</p>`}</section>`;
+}
+
+function isMobileVerizonDevice() {
+  return /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 }
 
 async function syncVerizonDeviceHistory(force = false) {
   if (!isAdminClient() || verizonDeviceHistoryRefreshInFlight || (!force && verizonDeviceHistoryCheckedThisSession)) return;
   if (!force && state.verizonDeviceHistory?.months?.length) return;
-  if (!force && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) return;
+  if (isMobileVerizonDevice()) return;
   verizonDeviceHistoryCheckedThisSession = true;
   verizonDeviceHistoryStatus = "Reading device balances from the local Verizon bill folder…";
   const controller = new AbortController();
@@ -9763,6 +9769,8 @@ function renderCellphoneBillingHistoryDialog() {
     else billHistory.push(analyzedBill);
   }
   billHistory.sort((a, b) => a.month.localeCompare(b.month));
+  const latestDeviceMonth = state.verizonDeviceHistory?.latestMonth || "";
+  const latestReviewedBillMonth = billHistory.at(-1)?.month || "";
   const selectedMatchIndex = billHistory.findIndex(bill => bill.month === selectedVerizonBillingMonth);
   const selectedIndex = selectedMatchIndex >= 0 ? selectedMatchIndex : billHistory.length - 1;
   const selectedBill = billHistory[selectedIndex] || billHistory[billHistory.length - 1];
@@ -9784,7 +9792,7 @@ function renderCellphoneBillingHistoryDialog() {
   const awaitingPhoneCount = attPhoneReturns.phones.filter(phone => phone.status === "Awaiting delivery").length;
   cellphoneBillingHistoryBody.innerHTML = `
     <section class="cellphone-review-header">
-      <div><span class="cellphone-review-kicker">Monthly bill review</span><h3>${escapeHtml(selectedMonthLabel)} Verizon statement</h3><p>Review a local PDF bill, compare it with the prior statement, and identify what needs follow-up.</p></div>
+      <div><span class="cellphone-review-kicker">Monthly bill review</span><h3>${selectedVerizonReviewTab === "devices" && latestDeviceMonth ? `${escapeHtml(formatBudgetMonthLabel(latestDeviceMonth))} device payments` : `${escapeHtml(selectedMonthLabel)} Verizon statement`}</h3><p>Review a local PDF bill, compare it with the prior statement, and identify what needs follow-up.</p></div>
       <div class="cellphone-review-controls" aria-label="Choose Verizon bill">
         <button type="button" class="ghost cellphone-bill-nav" data-verizon-month-step="-1"${selectedIndex === 0 ? " disabled" : ""}>Previous</button>
         <label for="cellphoneBillSelect">Bill
@@ -9800,6 +9808,7 @@ function renderCellphoneBillingHistoryDialog() {
     </section>
     <p class="cellphone-bill-folder"><strong>Bill folder:</strong> <code>C:\\Software Developement\\ChatGPT Codex\\Patrick Glanville\\Verizon Cellphone Bills</code></p>
     <p class="cellphone-bill-process-status" aria-live="polite">${escapeHtml(verizonBillProcessStatus)}</p>
+    ${latestDeviceMonth > latestReviewedBillMonth ? `<p class="cellphone-device-latest-banner">${escapeHtml(formatBudgetMonthLabel(latestDeviceMonth))} device balances are available in Device Payments. The full bill charge review saved to Admin data currently ends in ${escapeHtml(formatBudgetMonthLabel(latestReviewedBillMonth))}.</p>` : ""}
     <nav class="cellphone-review-tabs" aria-label="Verizon bill review sections">${[
       ["monthly", "Monthly Bill"],
       ["devices", "Device Payments"],
@@ -10097,10 +10106,21 @@ function downloadAttCancellationLetterHtml() {
 
 function openCellphoneBillingHistory() {
   if (!isAdminClient() || !cellphoneBillingHistoryDialog) return;
+  const mobile = isMobileVerizonDevice();
+  if (mobile) selectedVerizonReviewTab = "devices";
   renderCellphoneBillingHistoryDialog();
   cellphoneBillingHistoryDialog.showModal();
-  syncVerizonDeviceHistory();
-  if (!Array.isArray(state.verizonBillReviews?.[selectedVerizonBillingMonth]?.discounts)) processVerizonBill(selectedVerizonBillingMonth);
+  if (mobile && !state.verizonDeviceHistory?.months?.length && supabaseEnabled && !pendingLocalSharedSaveAt && !sharedSaveInFlight) {
+    pullLatestSharedState().then(() => {
+      if (cellphoneBillingHistoryDialog.open) renderCellphoneBillingHistoryDialog();
+    }).catch(error => {
+      verizonDeviceHistoryStatus = `Could not refresh Admin device history: ${error?.message || error}`;
+      if (cellphoneBillingHistoryDialog.open) renderCellphoneBillingHistoryDialog();
+    });
+  } else if (!mobile) {
+    syncVerizonDeviceHistory();
+    if (!Array.isArray(state.verizonBillReviews?.[selectedVerizonBillingMonth]?.discounts)) processVerizonBill(selectedVerizonBillingMonth);
+  }
 }
 
 function openAdminNotesReminders() {
@@ -16024,7 +16044,9 @@ function renderSimpleBillRow(bill, targetList) {
 
 window.__siteReloadSafe = () => {
   const active = document.activeElement;
+  const openDialogs = [...document.querySelectorAll("dialog[open]")];
+  const reviewOnly = openDialogs.length === 1 && openDialogs[0] === cellphoneBillingHistoryDialog;
   return !pendingLocalSharedSaveAt && !sharedSaveInFlight &&
-    !document.querySelector("dialog[open]") &&
+    (openDialogs.length === 0 || reviewOnly) &&
     !active?.matches?.("input, select, textarea, [contenteditable='true']");
 };
