@@ -5378,7 +5378,6 @@ body[data-device-layout="compact"] .budget-panel-popout .budget-bill-list-simple
 .cellphone-bill-analysis { margin: 0 0 14px; padding: 14px; border: 1px solid #a9cce7; border-radius: 9px; background: #f5fbff; }
 .cellphone-bill-analysis h3 { margin: 0 0 8px; color: #173a63; }
 .cellphone-bill-analysis p { margin: 8px 0; line-height: 1.45; }
-
 .verizon-discount-verified { margin: 12px 0; padding: 12px; border: 1px solid #9bc7aa; border-radius: 8px; background: #f2fbf5; }
 .verizon-discount-verified h4 { margin: 0 0 10px; color: #14532d; }
 .verizon-discount-verified p { margin: 9px 0 0; line-height: 1.45; }
@@ -5688,6 +5687,26 @@ body[data-device-layout="compact"] .budget-panel-popout .budget-bill-list-simple
 .cellphone-device-history-table td { white-space: nowrap; }
 .cellphone-device-history-table tbody tr:first-child { background: #e8f6ed; font-weight: 800; }
 .cellphone-device-balances .cellphone-billing-note { margin: 9px 0 0; }
+.cellphone-device-mobile-list { display: none; }
+@media (max-width: 700px) {
+  .cellphone-device-balances { padding: 12px; }
+  .cellphone-device-balances-actions button { display: none; }
+  .cellphone-device-desktop-table, .cellphone-device-history { display: none; }
+  .cellphone-device-mobile-list { display: grid; gap: 9px; margin-top: 12px; }
+  .cellphone-device-mobile-card { border: 1px solid #b6d0e2; border-radius: 9px; background: #fff; overflow: hidden; }
+  .cellphone-device-mobile-card summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 11px; cursor: pointer; list-style: none; }
+  .cellphone-device-mobile-card summary::-webkit-details-marker { display: none; }
+  .cellphone-device-mobile-card summary::before { content: "▸"; color: #1876a5; font-size: 1rem; }
+  .cellphone-device-mobile-card[open] summary::before { content: "▾"; }
+  .cellphone-device-mobile-card summary > span:first-child { flex: 1; min-width: 0; }
+  .cellphone-device-mobile-card strong { display: block; overflow-wrap: anywhere; }
+  .cellphone-device-mobile-card small { display: block; margin-top: 3px; color: #58758b; font-size: .7rem; font-weight: 500; }
+  .cellphone-device-mobile-amount { text-align: right; color: #0f6449; font-weight: 800; white-space: nowrap; }
+  .cellphone-device-mobile-months { border-top: 1px solid #d3e2ed; padding: 0 11px; }
+  .cellphone-device-mobile-months > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid #e3edf4; font-size: .8rem; }
+  .cellphone-device-mobile-months > div:last-child { border-bottom: 0; }
+  .cellphone-device-mobile-months strong { color: #174f73; white-space: nowrap; }
+}
 @media (max-width: 600px) { .cellphone-device-balances-head { align-items: flex-start; flex-direction: column; } .cellphone-device-balances-actions { flex-wrap: wrap; } }
 html[data-theme="dark"] .cellphone-device-balances { background: #1c3045; border-color: #51758e; }
 html[data-theme="dark"] .cellphone-device-balances-head h3 { color: #e7f4ff; }
@@ -5698,6 +5717,11 @@ html[data-theme="dark"] .cellphone-device-balances-actions > strong { background
 html[data-theme="dark"] .cellphone-device-sync-status, html[data-theme="dark"] .cellphone-device-history p { color: #b9ccda; }
 html[data-theme="dark"] .cellphone-device-history h4 { color: #e7f4ff; }
 html[data-theme="dark"] .cellphone-device-history-table tbody tr:first-child { background: #254636; }
+html[data-theme="dark"] .cellphone-device-mobile-card { background: #21394e; border-color: #51758e; }
+html[data-theme="dark"] .cellphone-device-mobile-card small { color: #b9ccda; }
+html[data-theme="dark"] .cellphone-device-mobile-months { border-color: #51758e; }
+html[data-theme="dark"] .cellphone-device-mobile-months > div { border-color: #38566d; }
+html[data-theme="dark"] .cellphone-device-mobile-months strong { color: #d7f0ff; }
 
 .cellphone-billing-insight,
 .cellphone-current-lines {
