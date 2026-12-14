@@ -6,6 +6,80 @@ const spendingDialog = document.querySelector("#adminSpendingDialog");
 const spendingBody = document.querySelector("#adminSpendingBody");
 const spendingTransactionsDialog = document.querySelector("#spendingTransactionsDialog");
 const spendingTransactionsBody = document.querySelector("#spendingTransactionsBody");
+const spendingBudgetDialog = document.querySelector("#spendingBudgetDialog");
+const spendingBudgetBody = document.querySelector("#spendingBudgetBody");
+let spendingBudgetItems = [];
+let spendingBudgetBusy = false;
+let spendingBudgetLoaded = false;
+let spendingBudgetMessage = "";
+let spendingBudgetMonth = "";
+const spendingBudgetDocument = month => `admin-glanville-spending-plan-${month}`;
+function spendingBudgetTotals() {
+  const fund = Number(state.monthlyBudgets?.[spendingBudgetMonth]?.monthlyBudgetFund) || 0;
+  const planned = spendingBudgetItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+  const actual = (spendingPayload?.month === spendingBudgetMonth ? spendingPayload.transactions || [] : [])
+    .filter(row => row.kind === "spending").reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+  return { fund, planned, actual };
+}
+function spendingUpdateBudgetTotals() {
+  const totals = spendingBudgetTotals();
+  const target = spendingBudgetBody?.querySelector("#spendingBudgetTotals");
+  if (target) target.innerHTML = `<div><span>Admin monthly budget fund</span><strong>${spendingMoney(totals.fund)}</strong></div><div><span>Planned items</span><strong>${spendingMoney(totals.planned)}</strong></div><div><span>Budget after planned items</span><strong>${spendingMoney(totals.fund - totals.planned)}</strong></div><div><span>Bank direct spending to date</span><strong>${spendingMoney(totals.actual)}</strong></div>`;
+}
+function spendingRenderBudget() {
+  if (!spendingBudgetBody) return;
+  spendingBudgetBody.innerHTML = `<p class="spending-source">${spendingEscape(spendingBudgetMonth)} · Plan amounts for this month. Bank spending is shown separately to avoid counting it twice.</p><div id="spendingBudgetTotals" class="spending-budget-totals"></div><div class="spending-budget-items">${spendingBudgetItems.map((item, index) => `<div class="spending-budget-row"><label>Item<input data-plan-name="${index}" maxlength="100" value="${spendingEscape(item.name)}" placeholder="e.g. Groceries"></label><label>Amount ($)<input data-plan-amount="${index}" type="number" min="0" step="0.01" value="${spendingEscape(item.amount)}" placeholder="0.00"></label><button type="button" class="ghost" data-plan-remove="${index}" aria-label="Remove item ${index + 1}">Remove</button></div>`).join("") || `<p>No planned items yet.</p>`}</div><div class="spending-budget-actions"><button type="button" id="spendingBudgetAdd" class="ghost">+ Add item</button><button type="button" id="spendingBudgetSave" ${spendingBudgetBusy || !spendingBudgetLoaded ? "disabled" : ""}>${spendingBudgetBusy ? "Saving…" : "Save plan"}</button></div><p class="spending-source" role="status">${spendingEscape(spendingBudgetMessage)}</p>`;
+  spendingUpdateBudgetTotals();
+}
+async function spendingOpenBudget() {
+  spendingBudgetMonth = spendingMonth;
+  spendingBudgetItems = [];
+  spendingBudgetLoaded = false;
+  spendingBudgetMessage = "Loading saved plan…";
+  spendingRenderBudget();
+  spendingBudgetDialog?.showModal();
+  try {
+    const client = await window.__firebaseInitPromise;
+    if (!client?.db) throw new Error("Firebase is unavailable.");
+    const snapshot = await client.getDocFromServer(client.doc(client.db, "tracker_state", spendingBudgetDocument(spendingBudgetMonth)));
+    spendingBudgetItems = (snapshot.exists() && Array.isArray(snapshot.data().items) ? snapshot.data().items : [])
+      .map(item => ({ name: String(item.name || "").slice(0, 100), amount: Number(item.amount) || 0 }));
+    spendingBudgetLoaded = true;
+    spendingBudgetMessage = snapshot.exists() ? "Saved plan loaded." : "Add items to begin this month’s plan.";
+  } catch (error) { spendingBudgetMessage = `Could not load the saved plan: ${error.message}`; }
+  spendingRenderBudget();
+}
+async function spendingSaveBudget() {
+  if (spendingBudgetBusy || !spendingBudgetLoaded) return;
+  const items = spendingBudgetItems.map(item => ({ name: item.name.trim(), amount: Math.round(Number(item.amount) * 100) / 100 }));
+  if (items.some(item => !item.name || !Number.isFinite(item.amount) || item.amount < 0)) {
+    spendingBudgetMessage = "Give every item a name and a valid nonnegative amount."; spendingRenderBudget(); return;
+  }
+  spendingBudgetBusy = true; spendingBudgetMessage = "Saving…"; spendingRenderBudget();
+  try {
+    const client = await window.__firebaseInitPromise;
+    if (!client?.db) throw new Error("Firebase is unavailable.");
+    const reference = client.doc(client.db, "tracker_state", spendingBudgetDocument(spendingBudgetMonth));
+    await client.setDoc(reference, { month: spendingBudgetMonth, items, updatedAt: new Date().toISOString() });
+    const check = await client.getDocFromServer(reference);
+    if (!check.exists() || JSON.stringify(check.data().items) !== JSON.stringify(items)) throw new Error("Saved items could not be verified.");
+    spendingBudgetItems = items;
+    spendingBudgetMessage = "Saved to private Admin data.";
+  } catch (error) { spendingBudgetMessage = `Save failed: ${error.message}`; }
+  spendingBudgetBusy = false; spendingRenderBudget();
+}
+spendingBudgetBody?.addEventListener("input", event => {
+  const name = event.target.dataset.planName, amount = event.target.dataset.planAmount;
+  if (name != null) spendingBudgetItems[Number(name)].name = event.target.value;
+  if (amount != null) { spendingBudgetItems[Number(amount)].amount = event.target.value; spendingUpdateBudgetTotals(); }
+});
+spendingBudgetBody?.addEventListener("click", event => {
+  if (event.target.id === "spendingBudgetAdd") { spendingBudgetItems.push({ name: "", amount: "" }); spendingRenderBudget(); spendingBudgetBody.querySelector(`[data-plan-name="${spendingBudgetItems.length - 1}"]`)?.focus(); }
+  if (event.target.dataset.planRemove != null) { spendingBudgetItems.splice(Number(event.target.dataset.planRemove), 1); spendingRenderBudget(); }
+  if (event.target.id === "spendingBudgetSave") spendingSaveBudget();
+});
+document.querySelector("#closeSpendingBudgetDialog")?.addEventListener("click", () => spendingBudgetDialog?.close());
+spendingBody?.addEventListener("click", event => { if (event.target.id === "spendingBudgetOpen") spendingOpenBudget(); });
 const spendingMoney = value => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(value) || 0);
 const spendingEscape = value => String(value ?? "").replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character]));
 const spendingTip = explanation => `title="${spendingEscape(explanation)}" tabindex="0"`;
@@ -356,7 +430,7 @@ function spendingCardSection() {
 function renderSpending() {
   if (!spendingBody) return;
   if (spendingError && !spendingPayload) {
-    spendingBody.innerHTML = `<div class="spending-controls"><button type="button" id="spendingPrevMonth" class="ghost" ${spendingMonth <= spendingMonthWindow().first ? "disabled" : ""}>← Previous</button><label>Month <input id="spendingMonth" type="month" min="${spendingMonthWindow().first}" max="${spendingMonthWindow().last}" value="${spendingMonth}"></label><button type="button" id="spendingNextMonth" class="ghost" ${spendingMonth >= spendingMonthWindow().last ? "disabled" : ""}>Next →</button><button type="button" id="spendingRefresh" class="ghost">Refresh data</button><button type="button" id="spendingSyncNow" ${spendingSyncBusy ? "disabled" : ""}>${spendingIsLocal() ? "Load latest download & sync" : "Get latest synced data"}</button>${spendingIsLocal() ? `<button type="button" id="spendingImportChecking" ${spendingSyncBusy ? "disabled" : ""}>Import approved bank CSV</button>` : ""}</div>
+    spendingBody.innerHTML = `<div class="spending-controls"><button type="button" id="spendingPrevMonth" class="ghost" ${spendingMonth <= spendingMonthWindow().first ? "disabled" : ""}>← Previous</button><label>Month <input id="spendingMonth" type="month" min="${spendingMonthWindow().first}" max="${spendingMonthWindow().last}" value="${spendingMonth}"></label><button type="button" id="spendingNextMonth" class="ghost" ${spendingMonth >= spendingMonthWindow().last ? "disabled" : ""}>Next →</button><button type="button" id="spendingRefresh" class="ghost">Refresh data</button><button type="button" id="spendingSyncNow" ${spendingSyncBusy ? "disabled" : ""}>${spendingIsLocal() ? "Load latest download & sync" : "Get latest synced data"}</button>${spendingIsLocal() ? `<button type="button" id="spendingImportChecking" class="spending-import-button" ${spendingSyncBusy ? "disabled" : ""}>Import approved bank CSV</button>` : ""}<button type="button" id="spendingBudgetOpen" class="spending-plan-button">Spending plan</button></div>
       ${spendingSyncMessage ? `<p class="spending-source" role="status">${spendingEscape(spendingSyncMessage)}</p>` : ""}
       <p class="spending-error">${spendingEscape(spendingError)}</p>
       <form id="spendingUnlockForm" class="spending-unlock-form"><label>Wells Fargo sync key <input id="spendingUnlockKey" type="password" autocomplete="off" required placeholder="Paste the key from the home computer"></label><label class="spending-remember-key"><input id="spendingRememberKey" type="checkbox"> Remember on this device</label><button type="submit">Unlock transactions</button></form>
@@ -407,7 +481,7 @@ function renderSpending() {
     `Illustration only: 10% × (${discretionary.map(row => `${row.name} ${spendingMoney(row.total)}`).join(" + ") || "$0"}) = ${spendingMoney(possibleCut)}. This assumes those costs can actually be reduced; it is not guaranteed savings.`,
     "Other / review contains positive Wells Fargo deductions that did not match a category keyword. Open the transaction table to inspect them."
   ];
-  spendingBody.innerHTML = `<div class="spending-controls"><button type="button" id="spendingPrevMonth" class="ghost" ${spendingMonth <= spendingMonthWindow().first ? "disabled" : ""}>← Previous</button><label>Month <input id="spendingMonth" type="month" min="${spendingMonthWindow().first}" max="${spendingMonthWindow().last}" value="${spendingMonth}"></label><button type="button" id="spendingNextMonth" class="ghost" ${spendingMonth >= spendingMonthWindow().last ? "disabled" : ""}>Next →</button><button type="button" id="spendingRefresh" class="ghost">Refresh data</button><button type="button" id="spendingSyncNow" ${spendingSyncBusy ? "disabled" : ""}>${spendingIsLocal() ? "Load latest download & sync" : "Get latest synced data"}</button>${spendingIsLocal() ? `<button type="button" id="spendingImportChecking" ${spendingSyncBusy ? "disabled" : ""}>Import approved bank CSV</button>` : ""}</div>
+  spendingBody.innerHTML = `<div class="spending-controls"><button type="button" id="spendingPrevMonth" class="ghost" ${spendingMonth <= spendingMonthWindow().first ? "disabled" : ""}>← Previous</button><label>Month <input id="spendingMonth" type="month" min="${spendingMonthWindow().first}" max="${spendingMonthWindow().last}" value="${spendingMonth}"></label><button type="button" id="spendingNextMonth" class="ghost" ${spendingMonth >= spendingMonthWindow().last ? "disabled" : ""}>Next →</button><button type="button" id="spendingRefresh" class="ghost">Refresh data</button><button type="button" id="spendingSyncNow" ${spendingSyncBusy ? "disabled" : ""}>${spendingIsLocal() ? "Load latest download & sync" : "Get latest synced data"}</button>${spendingIsLocal() ? `<button type="button" id="spendingImportChecking" class="spending-import-button" ${spendingSyncBusy ? "disabled" : ""}>Import approved bank CSV</button>` : ""}<button type="button" id="spendingBudgetOpen" class="spending-plan-button">Spending plan</button></div>
     <p class="spending-source">Source: <strong>Budget-New.xlsx → Wells Fargo</strong> · ${spendingPayload?.updatedAt ? `Workbook updated ${spendingEscape(spendingUpdatedTime(spendingPayload.updatedAt))}` : "Local workbook connection needed"}. Only this worksheet is included for now.<br>Home computer file: <span class="spending-file-location">${spendingEscape(spendingWorkbookPath)}</span></p>
     ${spendingSyncMessage ? `<p class="spending-source" role="status">${spendingEscape(spendingSyncMessage)}</p>` : ""}
     ${spendingSearchView()}
