@@ -227,13 +227,12 @@ spendingBody?.addEventListener("click", event => {
   if (!button) return;
   const card = button.closest(".spending-card");
   const dialog = document.createElement("dialog");
+  dialog.className = "spending-card-popout";
   dialog.setAttribute("aria-label", "Credit-card progress");
-  dialog.style.cssText = "width:min(1100px,95vw);max-width:95vw;max-height:90vh;overflow:auto;padding:16px;border:1px solid #b5d0e2;border-radius:10px;background:#fff;color:#172c3a";
   const close = document.createElement("button");
   close.type = "button";
   close.className = "ghost";
   close.textContent = "Close";
-  close.style.cssText = "float:right;position:relative;z-index:1";
   close.addEventListener("click", () => dialog.close());
   const copy = card.cloneNode(true);
   copy.querySelector("[data-card-progress-popout]")?.remove();
