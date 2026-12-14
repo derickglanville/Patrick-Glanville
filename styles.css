@@ -7385,7 +7385,7 @@ html[data-theme="dark"] .heating-boiler-photo summary { color: #d6ecfc; }
 .spending-card-popout .spending-card > p { margin: 5px 0; font-size: .75rem; }
 .spending-card-popout .spending-card-metrics { margin: 5px 0; }
 .spending-card-popout .spending-table-wrap { max-height: none; overflow: visible; }
-.spending-card-popout .spending-table-wrap table { table-layout: fixed; font-size: .76rem; }
+.spending-card-popout .spending-table-wrap table { table-layout: fixed; font-size: .9rem; }
 .spending-card-popout .spending-table-wrap th, .spending-card-popout .spending-table-wrap td { padding: 3px 5px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spending-card-popout .spending-table-wrap th:first-child { width: 27%; }
 .spending-card-popout .spending-table-wrap th:last-child { width: 24%; }
@@ -7411,7 +7411,7 @@ html[data-theme="dark"] .heating-boiler-photo summary { color: #d6ecfc; }
 .spending-column-filter { box-sizing: border-box; display: block; width: 100%; min-width: 0; padding: 4px; border: 1px solid #aac3d7; border-radius: 5px; background: #fff; color: #203449; font: inherit; font-weight: 400; }
 .spending-table-wrap thead th { position: sticky; top: 0; background: #e5f2f9; }
 .spending-card-progress .spending-table-wrap { max-height: none; overflow-y: visible; }
-.spending-card-progress .spending-table-wrap table { table-layout: fixed; font-size: .75rem; }
+.spending-card-progress .spending-table-wrap table { table-layout: fixed; font-size: .9rem; }
 .spending-card-progress .spending-table-wrap th, .spending-card-progress .spending-table-wrap td { padding: 3px 6px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spending-card-progress .spending-table-wrap thead th { position: static; background: #dcecf4; font-weight: 800; }
 .spending-card-progress .spending-table-wrap tbody tr:nth-child(even) { background: #f3f8fc; }
