@@ -5662,6 +5662,22 @@ body[data-device-layout="compact"] .budget-panel-popout .budget-bill-list-simple
 .cellphone-billing-table tbody tr:nth-child(even) {
   background: #f8fbff;
 }
+.cellphone-device-balances { margin: 18px 0 4px; padding: 15px; border: 1px solid #9fc8df; border-radius: 10px; background: #f4faff; }
+.cellphone-device-balances-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.cellphone-device-balances-head span { color: #407aa0; font-size: .7rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+.cellphone-device-balances-head h3 { margin: 3px 0; color: #173f63; }
+.cellphone-device-balances-head p { margin: 0; color: #5d7387; font-size: .8rem; }
+.cellphone-device-balances-head > strong { padding: 8px 12px; border-radius: 8px; background: #dceff8; color: #14547d; font-size: 1.15rem; white-space: nowrap; }
+.cellphone-device-balances-head > strong small, .cellphone-device-balance-table td:first-child small { display: block; margin-top: 2px; color: #58758b; font-size: .7rem; font-weight: 500; }
+.cellphone-device-balance-table { min-width: 540px; }
+.cellphone-device-balance-table td:last-child, .cellphone-device-balance-table tfoot td { color: #0f6449; font-weight: 800; }
+.cellphone-device-balances .cellphone-billing-note { margin: 9px 0 0; }
+@media (max-width: 600px) { .cellphone-device-balances-head { align-items: flex-start; flex-direction: column; } }
+html[data-theme="dark"] .cellphone-device-balances { background: #1c3045; border-color: #51758e; }
+html[data-theme="dark"] .cellphone-device-balances-head h3 { color: #e7f4ff; }
+html[data-theme="dark"] .cellphone-device-balances-head p, html[data-theme="dark"] .cellphone-device-balance-table td:first-child small { color: #b9ccda; }
+html[data-theme="dark"] .cellphone-device-balances-head > strong { background: #284a5f; color: #d7f0ff; }
+html[data-theme="dark"] .cellphone-device-balance-table td:last-child, html[data-theme="dark"] .cellphone-device-balance-table tfoot td { color: #a9ecd0; }
 
 .cellphone-billing-insight,
 .cellphone-current-lines {
