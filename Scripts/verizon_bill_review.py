@@ -1,6 +1,7 @@
 """Read the newest local Verizon PDF and explain its itemized bill changes."""
 
 import re
+import hashlib
 from datetime import date, datetime
 from pathlib import Path
 
@@ -84,10 +85,13 @@ def line_charges(lines, total):
             payment = re.fullmatch(r"Payment\s+(\d+)\s+of\s+(\d+)\s+\((\$[\d,]+\.\d{2})\s+remaining\)", line, re.I)
             if not payment:
                 continue
+            agreement = re.fullmatch(r"Agreement\s+(\d+)", section[line_index + 1]) if line_index + 1 < len(section) else None
             item_name = re.sub(r"\s+" + MONEY + r"$", "", section[line_index - 1]).strip() if line_index else device
             if "(" in item_name and ")" not in item_name:
                 item_name = device
-            device_payments.append({"device": item_name or device, "remainingBalance": cents(payment[3]) / 100,
+            normalized = re.sub(r"[^a-z0-9]+", "", (item_name or device).lower())
+            device_key = hashlib.sha256(agreement[1].encode()).hexdigest()[:16] if agreement else f"{number}|{normalized}"
+            device_payments.append({"key": device_key, "device": item_name or device, "remainingBalance": cents(payment[3]) / 100,
                                     "paymentNumber": int(payment[1]), "paymentTotal": int(payment[2])})
         amount = cents(charge[1])
         components_match = abs(sum(components.values()) - amount) <= 1
@@ -212,6 +216,45 @@ def bill_report(month=None, folder=BILL_FOLDER):
 
 def latest_bill_report(folder=BILL_FOLDER):
     return bill_report(folder=folder)
+
+
+def device_history_report(folder=BILL_FOLDER):
+    """Read stated installment balances from every local bill, without publishing them in site code."""
+    months = []
+    for bill_date, path in dated_pdfs(folder):
+        reader = PdfReader(str(path))
+        lines = []
+        for page in reader.pages[3:]:
+            text = page.extract_text() or ""
+            if "Talk activity" in text:
+                break
+            lines.extend(line.strip() for line in text.splitlines())
+        starts = []
+        for index in range(len(lines) - 2):
+            if not re.search(MONEY + r"$", lines[index]):
+                continue
+            if lines[index + 1].startswith("Apple ") and PHONE.fullmatch(lines[index + 2]):
+                starts.append((index, index + 3, lines[index + 1], lines[index + 2]))
+            elif PHONE.fullmatch(lines[index + 1]):
+                starts.append((index, index + 2, "Device not listed", lines[index + 1]))
+        devices = []
+        for position, (start, section_start, line_device, number) in enumerate(starts):
+            section = lines[section_start:starts[position + 1][0] if position + 1 < len(starts) else len(lines)]
+            for index, line in enumerate(section):
+                payment = re.fullmatch(r"Payment\s+(\d+)\s+of\s+(\d+)\s+\((\$[\d,]+\.\d{2})\s+remaining\)", line, re.I)
+                if not payment:
+                    continue
+                device = re.sub(r"\s+" + MONEY + r"$", "", section[index - 1]).strip() if index else line_device
+                if "(" in device and ")" not in device:
+                    device = line_device
+                agreement = re.fullmatch(r"Agreement\s+(\d+)", section[index + 1]) if index + 1 < len(section) else None
+                normalized = re.sub(r"[^a-z0-9]+", "", device.lower())
+                device_key = hashlib.sha256(agreement[1].encode()).hexdigest()[:16] if agreement else f"{number}|{normalized}"
+                devices.append({"key": device_key, "number": number, "device": device,
+                                "remainingBalance": cents(payment[3]) / 100,
+                                "paymentNumber": int(payment[1]), "paymentTotal": int(payment[2])})
+        months.append({"month": bill_date.strftime("%Y-%m"), "fileName": path.name, "devices": devices})
+    return {"months": months, "latestMonth": months[-1]["month"] if months else ""}
 
 
 if __name__ == "__main__":

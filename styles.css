@@ -5668,16 +5668,36 @@ body[data-device-layout="compact"] .budget-panel-popout .budget-bill-list-simple
 .cellphone-device-balances-head h3 { margin: 3px 0; color: #173f63; }
 .cellphone-device-balances-head p { margin: 0; color: #5d7387; font-size: .8rem; }
 .cellphone-device-balances-head > strong { padding: 8px 12px; border-radius: 8px; background: #dceff8; color: #14547d; font-size: 1.15rem; white-space: nowrap; }
+.cellphone-device-balances-actions { display: flex; align-items: center; gap: 8px; }
+.cellphone-device-balances-actions > strong { padding: 8px 12px; border-radius: 8px; background: #dceff8; color: #14547d; font-size: 1.15rem; white-space: nowrap; }
+.cellphone-device-balances-actions > strong small { display: block; color: #58758b; font-size: .7rem; font-weight: 500; }
+.cellphone-device-balances-actions button { padding: 8px 10px; font-size: .75rem; font-weight: 800; }
+.cellphone-device-sync-status { margin: 10px 0 0; color: #476b82; font-size: .76rem; }
 .cellphone-device-balances-head > strong small, .cellphone-device-balance-table td:first-child small { display: block; margin-top: 2px; color: #58758b; font-size: .7rem; font-weight: 500; }
-.cellphone-device-balance-table { min-width: 540px; }
 .cellphone-device-balance-table td:last-child, .cellphone-device-balance-table tfoot td { color: #0f6449; font-weight: 800; }
+.cellphone-device-balance-table { min-width: 740px; }
+.cellphone-device-balance-table td:nth-child(4) { color: #0f6449; font-weight: 800; }
+.cellphone-device-sparkline { width: 112px; height: 36px; }
+.cellphone-device-sparkline polyline { fill: none; stroke: #1680ab; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.cellphone-device-sparkline circle { fill: #ef8e39; stroke: #fff; stroke-width: 2; }
+.cellphone-device-history { margin-top: 16px; }
+.cellphone-device-history h4 { margin: 0 0 3px; color: #174f73; }
+.cellphone-device-history p { margin: 0; color: #5b7184; font-size: .76rem; }
+.cellphone-device-history-table { min-width: 900px; font-size: .75rem; }
+.cellphone-device-history-table th small { display: block; margin-top: 3px; font-size: .64rem; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.cellphone-device-history-table td { white-space: nowrap; }
+.cellphone-device-history-table tbody tr:first-child { background: #e8f6ed; font-weight: 800; }
 .cellphone-device-balances .cellphone-billing-note { margin: 9px 0 0; }
-@media (max-width: 600px) { .cellphone-device-balances-head { align-items: flex-start; flex-direction: column; } }
+@media (max-width: 600px) { .cellphone-device-balances-head { align-items: flex-start; flex-direction: column; } .cellphone-device-balances-actions { flex-wrap: wrap; } }
 html[data-theme="dark"] .cellphone-device-balances { background: #1c3045; border-color: #51758e; }
 html[data-theme="dark"] .cellphone-device-balances-head h3 { color: #e7f4ff; }
 html[data-theme="dark"] .cellphone-device-balances-head p, html[data-theme="dark"] .cellphone-device-balance-table td:first-child small { color: #b9ccda; }
 html[data-theme="dark"] .cellphone-device-balances-head > strong { background: #284a5f; color: #d7f0ff; }
 html[data-theme="dark"] .cellphone-device-balance-table td:last-child, html[data-theme="dark"] .cellphone-device-balance-table tfoot td { color: #a9ecd0; }
+html[data-theme="dark"] .cellphone-device-balances-actions > strong { background: #284a5f; color: #d7f0ff; }
+html[data-theme="dark"] .cellphone-device-sync-status, html[data-theme="dark"] .cellphone-device-history p { color: #b9ccda; }
+html[data-theme="dark"] .cellphone-device-history h4 { color: #e7f4ff; }
+html[data-theme="dark"] .cellphone-device-history-table tbody tr:first-child { background: #254636; }
 
 .cellphone-billing-insight,
 .cellphone-current-lines {

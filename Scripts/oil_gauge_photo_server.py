@@ -16,7 +16,7 @@ from datetime import datetime
 from urllib.parse import parse_qs, urlparse
 
 from oil_tank_folder_sync import read_gauge
-from verizon_bill_review import bill_report, latest_bill_report
+from verizon_bill_review import bill_report, latest_bill_report, device_history_report
 
 
 HOST = "127.0.0.1"
@@ -130,6 +130,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlparse(self.path)
+        if parsed.path == "/verizon-device-history":
+            if self.headers.get("Origin", "null") not in ALLOWED_ORIGINS:
+                self._json(403, {"error": "This page is not allowed to read local bills."})
+                return
+            try:
+                self._json(200, device_history_report())
+            except FileNotFoundError as error:
+                self._json(404, {"error": str(error)})
+            except Exception as error:
+                self._json(500, {"error": f"Could not read Verizon device history: {error}"})
+            return
         if parsed.path in {"/verizon-bill/latest", "/verizon-bill"}:
             if self.headers.get("Origin", "null") not in ALLOWED_ORIGINS:
                 self._json(403, {"error": "This page is not allowed to read local bills."})
