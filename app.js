@@ -6232,6 +6232,28 @@ let scheduledFirebaseRefreshTimer = null;
 let scheduledFirebaseRefreshBusy = false;
 let scheduledFirebaseRefreshLastAttempt = 0;
 const scheduledFirebaseRefreshLastSuccess = new Map();
+let mobileAdminHourlyRefreshBusy = false;
+let mobileAdminHourlyRefreshAt = 0;
+
+function isMobileAdminFirebaseClient() {
+  return isAdminClient() && (isAppleMobileDevice() || /Android/i.test(navigator.userAgent || ""));
+}
+
+async function checkHourlyMobileAdminRefresh() {
+  if (!isMobileAdminFirebaseClient() || document.visibilityState === "hidden"
+    || !supabaseEnabled || !getSupabaseStateId() || mobileAdminHourlyRefreshBusy) return;
+  if (Date.now() - mobileAdminHourlyRefreshAt < 60 * 60 * 1000) return;
+  mobileAdminHourlyRefreshBusy = true;
+  try {
+    await pullLatestSharedState({ automaticMobileAdmin: true });
+    mobileAdminHourlyRefreshAt = Date.now();
+  } catch (error) {
+    supabaseStatus = `Hourly Firebase refresh failed: ${error.message}`;
+    updateDataStoreStatus();
+  } finally {
+    mobileAdminHourlyRefreshBusy = false;
+  }
+}
 
 function currentEasternRefreshSlot(at = new Date()) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
@@ -6244,6 +6266,7 @@ function currentEasternRefreshSlot(at = new Date()) {
 }
 
 async function checkScheduledFirebaseRefresh() {
+  if (isMobileAdminFirebaseClient()) return; // Mobile Admin uses the hourly server refresh below.
   if (document.visibilityState === "hidden" || !supabaseEnabled || !activeClientId || !getSupabaseStateId()) return;
   const slot = currentEasternRefreshSlot();
   if (!slot || scheduledFirebaseRefreshBusy || pendingLocalSharedSaveAt || sharedSaveInFlight) return;
@@ -6268,12 +6291,22 @@ async function checkScheduledFirebaseRefresh() {
 
 function startScheduledFirebaseRefresh() {
   if (scheduledFirebaseRefreshTimer) return;
-  scheduledFirebaseRefreshTimer = window.setInterval(checkScheduledFirebaseRefresh, 60 * 1000);
+  scheduledFirebaseRefreshTimer = window.setInterval(() => {
+    checkScheduledFirebaseRefresh();
+    checkHourlyMobileAdminRefresh();
+  }, 60 * 1000);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") checkScheduledFirebaseRefresh();
+    if (document.visibilityState === "visible") {
+      checkScheduledFirebaseRefresh();
+      checkHourlyMobileAdminRefresh();
+    }
   });
-  window.addEventListener("online", checkScheduledFirebaseRefresh);
+  window.addEventListener("online", () => {
+    checkScheduledFirebaseRefresh();
+    checkHourlyMobileAdminRefresh();
+  });
   checkScheduledFirebaseRefresh();
+  checkHourlyMobileAdminRefresh();
 }
 
 function stopSharedStateSync() {
@@ -6614,7 +6647,11 @@ async function subscribeToSharedState() {
           // Never replace pending edits, regardless of device clock ordering.
           if (pendingLocalSharedSaveAt || sharedSaveInFlight) {
             settleResolve();
-            if (!sharedSaveInFlight) await saveSharedStateNow();
+            if (isMobileAdminFirebaseClient()) {
+              await checkHourlyMobileAdminRefresh();
+            } else if (!sharedSaveInFlight) {
+              await saveSharedStateNow();
+            }
             return;
           }
           applyRemoteSharedState(remoteState, updatedAt);
@@ -6670,7 +6707,7 @@ async function subscribeToSharedState() {
   );
 }
 
-async function pullLatestSharedState() {
+async function pullLatestSharedState(options = {}) {
   if (!supabaseEnabled || !activeClientId || !getSupabaseStateId()) {
     throw new Error("Choose a client with Firebase sync active first.");
   }
@@ -6678,7 +6715,7 @@ async function pullLatestSharedState() {
   if (sharedSaveInFlight) await sharedSaveInFlight;
   const pendingAtStart = pendingLocalSharedSaveAt;
   if (pendingAtStart) {
-    if (!confirm("This device has pending edits. Save a recovery copy on this device and download it before loading Firebase's version?")) {
+    if (!options.automaticMobileAdmin && !confirm("This device has pending edits. Save a recovery copy on this device and download it before loading Firebase's version?")) {
       throw new Error("Refresh cancelled; pending edits are unchanged.");
     }
     const recovery = JSON.stringify({ clientId: activeClientId, savedAt: new Date().toISOString(), state }, null, 2);
@@ -6686,13 +6723,18 @@ async function pullLatestSharedState() {
     catch (error) {
       if (!isStorageQuotaError(error)) throw error;
       localCacheWriteFailed = true;
+      if (options.automaticMobileAdmin) {
+        await saveMobileAdminRecoveryToIndexedDb(recovery);
+      }
       // The downloaded file is the recovery copy when browser storage is full.
     }
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([recovery], { type: "application/json" }));
-    link.download = `${activeClientId}-pending-edits-${Date.now()}.json`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    if (!options.automaticMobileAdmin) {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([recovery], { type: "application/json" }));
+      link.download = `${activeClientId}-pending-edits-${Date.now()}.json`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }
   }
   window.clearTimeout(supabaseSaveTimer);
   const clientId = activeClientId;
@@ -6714,9 +6756,28 @@ async function pullLatestSharedState() {
     throw new Error("Refresh blocked by data-loss protection; pending edits are unchanged.");
   }
   applyRemoteSharedState(remoteState, data.updated_at || "");
+  if (remoteUpdatedAt !== (data.updated_at || "")) {
+    throw new Error("Firebase bills were not applied; pending edits were preserved.");
+  }
   pendingLocalSharedSaveAt = "";
   localStorage.removeItem(`${getStorageKey()}:pending-save`);
   return data.updated_at || "";
+}
+
+function saveMobileAdminRecoveryToIndexedDb(recovery) {
+  if (!window.indexedDB) return Promise.reject(new Error("Pending edits could not be backed up on this device"));
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open("admin-mobile-recovery", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("copies");
+    request.onerror = () => reject(new Error("Pending edits could not be backed up on this device"));
+    request.onsuccess = () => {
+      const db = request.result;
+      const transaction = db.transaction("copies", "readwrite");
+      transaction.objectStore("copies").put(recovery, `${activeClientId}:${Date.now()}`);
+      transaction.oncomplete = () => { db.close(); resolve(); };
+      transaction.onerror = () => { db.close(); reject(new Error("Pending edits could not be backed up on this device")); };
+    };
+  });
 }
 
 async function requestRemoteClientRefresh() {
