@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b1422">
-  <meta name="site-build" content="source-2026-12-15-mobile-firebase-rest-021">
+  <meta name="site-build" content="source-2026-12-15-admin-json-transfer-022">
   <meta name="application-name" content="Budget &amp; Notifications">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Budget &amp; Notifications">
@@ -80,6 +80,8 @@
           <li><button id="saveJsonBackupBtn" type="button" class="ghost" title="Step 2: Save your current data to the chosen JSON file. If the browser requests access, allow it and confirm the save before pulling Firebase data.">Save Backup JSON</button><span>Protect your current data before a pull or restore.</span></li>
           <li><button id="viewBillAuditBtn" type="button" class="ghost" title="Step 3: Review recent bill changes and identify any pending edits you need to keep. This only displays the audit; it does not change data.">Review Bill Audit</button><span>Check which bill edits need to be retained.</span></li>
           <li><button id="pullLatestSyncAlertBtn" type="button" class="ghost" title="Step 4: After saving a backup and reviewing edits, pull Firebase's latest version. If this device has pending edits, confirm the prompt and verify the recovery JSON download before the browser copy is replaced.">Pull Latest From Firebase</button><span>Downloads a recovery copy when edits are pending, then loads shared data.</span></li>
+          <li class="admin-json-transfer" hidden><button id="exportAdminMobileJsonBtn" type="button" class="ghost">Export Admin JSON for mobile</button><span>On the computer, download the complete Admin data with its save timestamp.</span></li>
+          <li class="admin-json-transfer" hidden><button id="importAdminMobileJsonBtn" type="button" class="ghost">Load Admin JSON on mobile</button><input id="importAdminMobileJsonInput" type="file" accept="application/json,.json" hidden><span>On a mobile device, choose that file and review its bill counts before replacing Firebase data.</span></li>
         </ol>
         <details class="sync-more-tools"><summary>More backup and restore tools</summary>
           <div class="sync-more-actions">
@@ -1039,7 +1041,7 @@
   <script src="oil-tracker.js?v=2026-12-12-oil-usage-chart-001"></script>
   <script src="heating-zones.js?v=2026-11-28-nest-videos-009"></script>
   <script src="notes-dialog.js?v=2026-12-07-insurance-list-001"></script>
-  <script src="app.js?v=2026-12-15-mobile-firebase-rest-021"></script>
+  <script src="app.js?v=2026-12-15-admin-json-transfer-022"></script>
   <script src="spending.js?v=2026-12-15-spending-buttons-016"></script>
   <script src="bill-ai.js?v=2026-11-28-004"></script>
   <script src="bill-records.js?v=2026-11-28-003"></script>

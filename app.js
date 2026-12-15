@@ -7009,6 +7009,7 @@ async function updateSyncStatus() {
 function updateDataStoreStatus() {
   const dataStoreStatus = document.querySelector("#dataStoreStatus");
   const dataStoreDetails = document.querySelector("#dataStoreDetails");
+  document.querySelectorAll(".admin-json-transfer").forEach(row => { row.hidden = !isAdminClient(); });
   updateJsonBackupLocation();
   if (pullLatestSyncAlertBtn) pullLatestSyncAlertBtn.disabled = !activeClientId || !supabaseEnabled;
   const syncAdminBillsBtn = document.querySelector("#syncAdminBillsBtn");
@@ -15894,6 +15895,101 @@ document.querySelector("#exportBtn").addEventListener("click", () => {
     link.download = `${exportPrefix}-tracker-${new Date().toISOString().slice(0, 10)}.json`;
   link.click();
   URL.revokeObjectURL(link.href);
+});
+
+document.querySelector("#exportAdminMobileJsonBtn")?.addEventListener("click", () => {
+  if (!isAdminClient()) return;
+  const exportedAt = new Date().toISOString();
+  const payload = {
+    format: "admin-mobile-transfer-v1",
+    clientId: "admin",
+    exportedAt,
+    sourceSavedAt: state.lastSavedAt || "",
+    sourceFirebaseUpdatedAt: remoteUpdatedAt || "",
+    state: structuredClone(state)
+  };
+  const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `admin-mobile-transfer-${exportedAt.slice(0, 10)}.json`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+});
+
+document.querySelector("#importAdminMobileJsonBtn")?.addEventListener("click", () => {
+  document.querySelector("#importAdminMobileJsonInput")?.click();
+});
+
+document.querySelector("#importAdminMobileJsonInput")?.addEventListener("change", async event => {
+  const file = event.target.files?.[0];
+  event.target.value = "";
+  if (!file) return;
+  try {
+    if (!isAdminClient()) throw new Error("Open Admin before loading its transfer file.");
+    if (file.size > 20 * 1024 * 1024) throw new Error("The Admin JSON file is larger than 20 MB.");
+    const payload = JSON.parse(await file.text());
+    if (payload?.format !== "admin-mobile-transfer-v1" || payload.clientId !== "admin") {
+      throw new Error("Choose an Admin mobile transfer JSON exported by this app.");
+    }
+    if (!Array.isArray(payload.state?.tasks) || !Array.isArray(payload.state?.bills)
+      || !payload.state?.monthlyBudgets || typeof payload.state.monthlyBudgets !== "object") {
+      throw new Error("The Admin transfer file is incomplete.");
+    }
+    if (!supabaseEnabled || !supabaseClient) throw new Error("Connect to Firebase before importing Admin data.");
+    const stateId = getSupabaseStateId();
+    const docRef = supabaseClient.doc(supabaseClient.db, SUPABASE_TABLE, stateId);
+    const snapshot = await (supabaseClient.getDocFromServer || supabaseClient.getDoc)(docRef);
+    const live = snapshot.exists() ? snapshot.data() : null;
+    if (!live?.state) throw new Error("The current Firebase Admin record could not be read.");
+    const month = payload.state.billMonth || defaultBillMonth();
+    const importedBills = payload.state.monthlyBudgets[month]?.bills || payload.state.bills;
+    const currentBills = live.state.monthlyBudgets?.[month]?.bills || live.state.bills || [];
+    const importedPaid = importedBills.filter(bill => ["Paid", "Paid Off", "Fully Paid"].includes(bill.status)).length;
+    const preview = `File: ${file.name}\nComputer save: ${payload.sourceSavedAt ? formatDateTime(payload.sourceSavedAt) : "Unknown"}\nExported: ${formatDateTime(payload.exportedAt)}\nMonth: ${month}\nImported bills: ${importedBills.length} (${importedPaid} paid or paid off)\nFirebase now: ${currentBills.length} bills; saved ${formatDateTime(live.updated_at)}\n\nLoad this Admin JSON into private Firebase and update this device?`;
+    if (!confirm(preview)) return;
+    const candidate = initializeState(structuredClone(payload.state));
+    const risk = assessAdminBillDataLoss(live.state, candidate);
+    if (risk) throw new Error("The file would remove or zero substantial Firebase bill data. Import was blocked.");
+    if (assessAdminBillDataLoss(state, candidate)) {
+      throw new Error("The file would remove or zero substantial bill data on this device. Import was blocked.");
+    }
+    const baseline = String(live.updated_at || "");
+    const updatedAt = new Date().toISOString();
+    const savePayload = buildFirebaseSavePayload(updatedAt, candidate);
+    await saveFirebaseArchiveDocuments(stateId, savePayload.archiveDocuments);
+    const historicalMonths = Object.entries(candidate.monthlyBudgets || {})
+      .filter(([, entry]) => entry?.historicalImport === "Budget-New.xlsx/Budget");
+    const historyByYear = {};
+    historicalMonths.forEach(([key, entry]) => {
+      const year = key.slice(0, 4);
+      (historyByYear[year] ||= {})[key] = entry;
+    });
+    const historyVersion = `admin-mobile-transfer:${updatedAt}`;
+    const historyYears = Object.keys(historyByYear).sort();
+    await supabaseClient.runTransaction(supabaseClient.db, async transaction => {
+      const latest = await transaction.get(docRef);
+      if (String(latest.data()?.updated_at || "") !== baseline) {
+        throw new Error("Firebase changed while importing. No Admin data was replaced; try again.");
+      }
+      if (historyYears.length) {
+        historyYears.forEach(year => transaction.set(
+          supabaseClient.doc(supabaseClient.db, SUPABASE_TABLE, stateId, "budget_history", year),
+          { version: historyVersion, months: historyByYear[year] }
+        ));
+        transaction.set(supabaseClient.doc(supabaseClient.db, SUPABASE_TABLE, stateId, "budget_history", "manifest"),
+          { version: historyVersion, years: historyYears });
+      }
+      transaction.set(docRef, savePayload.main);
+    });
+    pendingLocalSharedSaveAt = "";
+    localStorage.removeItem(`${getStorageKey()}:pending-save`);
+    applyRemoteSharedState(candidate, updatedAt);
+    mobileAdminHourlyRefreshAt = 0;
+    updateDataStoreStatus();
+    alert(`Admin JSON loaded: ${importedBills.length} ${month} bills. Firebase and this device now use the imported data.`);
+  } catch (error) {
+    alert(`Admin JSON import failed: ${error.message}`);
+  }
 });
 
 document.querySelector("#importInput").addEventListener("change", event => {
