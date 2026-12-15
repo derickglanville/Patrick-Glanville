@@ -1,6 +1,7 @@
 /* Touch layouts share one bill browser for both Patrick and Admin. */
 .mobile-bill-navigator,
-.mobile-bill-details-toggle {
+.mobile-bill-details-toggle,
+.mobile-bill-card-nav {
   display: none;
 }
 
@@ -230,7 +231,8 @@
       "due status"
       "paid recommended"
       "details details"
-      "actions actions" !important;
+      "actions actions"
+      "navigation navigation" !important;
     gap: 9px !important;
     width: 100% !important;
     min-width: 0 !important;
@@ -268,7 +270,25 @@
       "observation observation"
       "special-note special-note"
       "details details"
-      "actions actions" !important;
+      "actions actions"
+      "navigation navigation" !important;
+  }
+
+  body:is([data-device-layout="phone"],[data-device-layout="tablet"]) #budgetPanel.is-mobile-admin-cards #billList .mobile-bill-card-nav {
+    display: grid;
+    grid-area: navigation;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 4px;
+  }
+  body:is([data-device-layout="phone"],[data-device-layout="tablet"]) #budgetPanel.is-mobile-admin-cards #billList .mobile-bill-card-nav button {
+    min-height: 44px;
+    border: 1px solid #1768b6;
+    border-radius: 8px;
+    background: #1768b6;
+    color: #fff;
+    font-size: .82rem !important;
+    font-weight: 800;
   }
 
   body:is([data-device-layout="phone"],[data-device-layout="tablet"]) #budgetPanel.is-mobile-admin-cards #billList .budget-bill-item[data-bill-id] > * {

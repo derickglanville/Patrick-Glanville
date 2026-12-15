@@ -4447,6 +4447,12 @@ function normalizeMonthlyBudgetEntry(entry, fallbackMonth = "", seed = getSeedDa
     bills: normalizedBills.filter(bill => shouldIncludeAdminBillInMonth(bill?.name, month)).map(bill => {
       const schedule = month >= "2026-12" ? getFutureBudgetBillOverride(bill.name, month) : null;
       if (!schedule || bill.name !== ADMIN_SEPTEMBER_YORKTOWN_NAME) return bill;
+      // The December 2026 insurance installment was paid from another fund.
+      // Keep that historical fact consistent even on a device with an old local cache.
+      if (month === "2026-12") return { ...bill, amount: 0, paidAmount: 0, proposedAmount: 0,
+        recommendedPayment: 0, previousBalance: 0, currentBalance: 0, due: schedule.due,
+        paidDate: bill.paidDate || "2026-12-14", status: "Paid", hidden: false,
+        specialNote: bill.specialNote || "Home Insurance · paid from another fund" };
       return { ...bill, amount: normalizeMoney(schedule.amount), due: schedule.due, hidden: false,
         specialNote: bill.specialNote || `${schedule.label} · annual payment` };
     }),
@@ -6868,7 +6874,7 @@ function updateDataStoreStatus() {
   const syncMessage = !supabaseEnabled
     ? "Shared data unavailable; showing this device's saved copy"
     : /failed|blocked|error/i.test(supabaseStatus)
-      ? "Sync needs attention; see Data Store above"
+      ? `This device may show older bills. ${supabaseStatus}. Tap Sync latest to retry.`
       : remoteUpdatedAt
         ? `Latest known shared save: ${formatDateTime(remoteUpdatedAt)}`
         : "Waiting for shared data";
@@ -7888,7 +7894,6 @@ function updateMobileBillNavigator() {
     mobileBillView.filter = button.dataset.mobileBillFilter;
     if (mobileBillView.filter !== "all") mobileBillView.billId = null;
     updateMobileBillNavigator();
-    if (mobileBillView.filter === "all") openMobileBillGrid();
   }));
   typeButton?.addEventListener("click", openAdminBillTypeFilterDialog);
   select.addEventListener("change", () => {
@@ -7897,6 +7902,10 @@ function updateMobileBillNavigator() {
   });
   navigator.querySelector("#mobileBillPreviousBtn").addEventListener("click", () => moveMobileBill(-1));
   navigator.querySelector("#mobileBillNextBtn").addEventListener("click", () => moveMobileBill(1));
+  billList.addEventListener("click", event => {
+    if (event.target.closest(".mobile-bill-card-previous")) moveMobileBill(-1);
+    if (event.target.closest(".mobile-bill-card-next")) moveMobileBill(1);
+  });
   const gridDialog = document.querySelector("#mobileBillGridDialog");
   navigator.querySelector("#mobileBillGridBtn").addEventListener("click", openMobileBillGrid);
   navigator.querySelector("#mobileBillBalanceChartsBtn")?.addEventListener("click", openAllBillBalanceHistory);
@@ -8248,6 +8257,7 @@ function renderBills() {
         </div>
       </div>
       <button type="button" class="ghost mobile-bill-details-toggle" aria-expanded="false">Show all fields</button>
+      <div class="mobile-bill-card-nav" aria-label="Browse bills from this card"><button type="button" class="ghost mobile-bill-card-previous" aria-label="Previous bill">← Previous bill</button><button type="button" class="ghost mobile-bill-card-next" aria-label="Next bill">Next bill →</button></div>
       <div class="budget-bill-actions bill-col-actions">
         <button type="button" class="toggle-bill-hidden" aria-label="${bill.hidden ? "Unhide" : "Hide"} bill">${bill.hidden ? "Unhide" : "Hide"}</button>
         <button type="button" class="delete-bill-button" aria-label="Delete bill" title="Delete bill">${usesSimpleBills ? "Delete" : "Del"}</button>
