@@ -8007,7 +8007,17 @@ function updateMobileBillNavigator() {
       if (filter === "unpaid") return !isMobileBillPaid(bill);
       return getBillsDueWithinDays([bill], 7).length > 0;
     }).length;
-    button.textContent = `${filter === "due" ? "Due soon" : filter[0].toUpperCase() + filter.slice(1)} (${count})`;
+    const label = filter === "due" ? "Due soon" : filter[0].toUpperCase() + filter.slice(1);
+    const allMonthBills = isAdminClient() ? getBillsForCurrentDisplay() : bills;
+    const totalCount = allMonthBills.filter(bill => {
+      if (filter === "all") return true;
+      if (filter === "paid") return isMobileBillPaid(bill);
+      if (filter === "unpaid") return !isMobileBillPaid(bill);
+      return getBillsDueWithinDays([bill], 7).length > 0;
+    }).length;
+    button.textContent = isAdminClient() && totalCount !== count
+      ? `${label} (${count} shown / ${totalCount} total)`
+      : `${label} (${count})`;
     button.setAttribute("aria-pressed", String(filter === mobileBillView.filter));
   });
   const select = navigator.querySelector("#mobileBillSelect");
