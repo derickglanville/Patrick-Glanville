@@ -6241,11 +6241,11 @@ function isMobileAdminFirebaseClient() {
 
 async function checkHourlyMobileAdminRefresh() {
   if (!isMobileAdminFirebaseClient() || document.visibilityState === "hidden"
-    || !supabaseEnabled || !getSupabaseStateId() || mobileAdminHourlyRefreshBusy) return;
+    || !getSupabaseStateId() || mobileAdminHourlyRefreshBusy) return;
   if (Date.now() - mobileAdminHourlyRefreshAt < 60 * 60 * 1000) return;
   mobileAdminHourlyRefreshBusy = true;
   try {
-    await pullLatestSharedState({ automaticMobileAdmin: true });
+    await pullMobileAdminStateFromFirebaseRest();
     mobileAdminHourlyRefreshAt = Date.now();
   } catch (error) {
     supabaseStatus = `Hourly Firebase refresh failed: ${error.message}`;
@@ -6253,6 +6253,83 @@ async function checkHourlyMobileAdminRefresh() {
   } finally {
     mobileAdminHourlyRefreshBusy = false;
   }
+}
+
+function decodeFirebaseRestValue(value) {
+  if (!value || "nullValue" in value) return null;
+  if ("stringValue" in value) return value.stringValue;
+  if ("booleanValue" in value) return value.booleanValue;
+  if ("integerValue" in value) return Number(value.integerValue);
+  if ("doubleValue" in value) return Number(value.doubleValue);
+  if ("timestampValue" in value) return value.timestampValue;
+  if ("arrayValue" in value) return (value.arrayValue.values || []).map(decodeFirebaseRestValue);
+  if ("mapValue" in value) return Object.fromEntries(Object.entries(value.mapValue.fields || {})
+    .map(([key, nested]) => [key, decodeFirebaseRestValue(nested)]));
+  return null;
+}
+
+async function fetchMobileAdminRestDocument(path, optional = false) {
+  const { projectId, apiKey } = supabaseConfig();
+  if (!projectId || !apiKey) throw new Error("Firebase configuration is unavailable");
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}`
+    + `/databases/(default)/documents/${path}?key=${encodeURIComponent(apiKey)}`;
+  const response = await fetch(url, { cache: "no-store" });
+  if (optional && response.status === 404) return null;
+  if (!response.ok) throw new Error(`Firebase returned HTTP ${response.status}`);
+  const documentData = await response.json();
+  return Object.fromEntries(Object.entries(documentData.fields || {})
+    .map(([key, value]) => [key, decodeFirebaseRestValue(value)]));
+}
+
+async function pullMobileAdminStateFromFirebaseRest() {
+  if (!isMobileAdminFirebaseClient() || !getSupabaseStateId()) return;
+  const clientId = activeClientId;
+  const stateId = getSupabaseStateId();
+  const path = `${SUPABASE_TABLE}/${encodeURIComponent(stateId)}`;
+  const remote = await fetchMobileAdminRestDocument(path);
+  if (!remote?.state || !Array.isArray(remote.state.tasks)) throw new Error("Firebase Admin state is incomplete");
+  const hydrated = structuredClone(remote.state);
+  if (remote.archive_version || remote.archive_manifest) {
+    if (!remote.archive_version || !remote.archive_manifest) throw new Error("Firebase archive metadata is incomplete");
+    for (const field of FIREBASE_ARCHIVE_FIELDS) {
+      const manifest = remote.archive_manifest[field];
+      if (!Number.isInteger(manifest?.chunks) || !Number.isInteger(manifest?.itemCount)) {
+        throw new Error(`Firebase ${field} archive metadata is invalid`);
+      }
+      const parts = await Promise.all(Array.from({ length: manifest.chunks }, (_, index) =>
+        fetchMobileAdminRestDocument(`${path}/${FIREBASE_ARCHIVE_SUBCOLLECTION}/${encodeURIComponent(`${remote.archive_version}-${field}-${index}`)}`)));
+      const values = parts.flatMap(part => part?.values || []);
+      if (values.length !== manifest.itemCount) throw new Error(`Firebase ${field} archive is incomplete`);
+      hydrated[field] = values;
+    }
+  }
+  const historyManifest = await fetchMobileAdminRestDocument(`${path}/budget_history/manifest`, true);
+  if (historyManifest) {
+    if (!Array.isArray(historyManifest.years) || !historyManifest.version) throw new Error("Firebase budget history manifest is invalid");
+    const years = await Promise.all(historyManifest.years.map(year =>
+      fetchMobileAdminRestDocument(`${path}/budget_history/${encodeURIComponent(String(year))}`)));
+    if (years.some(part => part?.version !== historyManifest.version || !part?.months)) {
+      throw new Error("Firebase budget history is incomplete");
+    }
+    hydrated.monthlyBudgets = { ...hydrated.monthlyBudgets, ...Object.assign({}, ...years.map(part => part.months)) };
+  }
+  if (activeClientId !== clientId) return;
+  if (pendingLocalSharedSaveAt) {
+    const recovery = JSON.stringify({ clientId, savedAt: new Date().toISOString(), state });
+    try { localStorage.setItem(`${getStorageKey()}:recovery:${Date.now()}`, recovery); }
+    catch (error) {
+      if (!isStorageQuotaError(error)) throw error;
+      await saveMobileAdminRecoveryToIndexedDb(recovery);
+    }
+  }
+  applyRemoteSharedState(hydrated, remote.updated_at || "");
+  if (remoteUpdatedAt !== (remote.updated_at || "")) throw new Error("Firebase Admin bills were not applied");
+  const remoteMonthBills = hydrated.monthlyBudgets?.[state.billMonth]?.bills || hydrated.bills || [];
+  if (state.bills.length !== remoteMonthBills.length) throw new Error("Firebase bill count did not match after refresh");
+  pendingLocalSharedSaveAt = "";
+  localStorage.removeItem(`${getStorageKey()}:pending-save`);
+  supabaseStatus = `Firebase Admin data refreshed from server ${formatDateTime(remote.updated_at)}`;
+  updateDataStoreStatus();
 }
 
 function currentEasternRefreshSlot(at = new Date()) {
@@ -6648,6 +6725,7 @@ async function subscribeToSharedState() {
           if (pendingLocalSharedSaveAt || sharedSaveInFlight) {
             settleResolve();
             if (isMobileAdminFirebaseClient()) {
+              mobileAdminHourlyRefreshAt = 0;
               await checkHourlyMobileAdminRefresh();
             } else if (!sharedSaveInFlight) {
               await saveSharedStateNow();
@@ -6781,6 +6859,11 @@ function saveMobileAdminRecoveryToIndexedDb(recovery) {
 }
 
 async function requestRemoteClientRefresh() {
+  if (isMobileAdminFirebaseClient()) {
+    mobileAdminHourlyRefreshAt = 0;
+    await checkHourlyMobileAdminRefresh();
+    return;
+  }
   if (!supabaseEnabled || !activeClientId || !getSupabaseStateId()) {
     alert("Choose a client with Firebase sync active first.");
     return;
@@ -7883,7 +7966,7 @@ function updateMobileBillNavigator() {
   const mobileSyncButton = navigator.querySelector("#mobileBillSyncBtn");
   if (mobileSyncButton) {
     mobileSyncButton.hidden = !isAdminClient();
-    mobileSyncButton.disabled = !supabaseEnabled;
+    mobileSyncButton.disabled = !supabaseEnabled && !supabaseConfig().apiKey;
   }
   const mobileChartsButton = navigator.querySelector("#mobileBillBalanceChartsBtn");
   if (mobileChartsButton) {
@@ -7948,7 +8031,7 @@ function updateMobileBillNavigator() {
     try { await requestRemoteClientRefresh(); }
     finally {
       mobileSyncButton.textContent = "Sync latest";
-      mobileSyncButton.disabled = !supabaseEnabled;
+      mobileSyncButton.disabled = !supabaseEnabled && !supabaseConfig().apiKey;
     }
   });
   navigator.querySelectorAll("[data-mobile-bill-filter]").forEach(button => button.addEventListener("click", () => {
@@ -12855,6 +12938,7 @@ async function switchClient(clientId, pin = "") {
   stopSharedStateSync();
 
   activeClientId = nextClient.id;
+  mobileAdminHourlyRefreshAt = 0;
   if (nextClient.id !== "admin") window.closeHospitalBillTracker?.();
   if (nextClient.id !== "admin") window.closeInsurancePlans?.();
   remoteUpdatedAt = readCachedRemoteUpdatedAt();
@@ -12879,6 +12963,7 @@ async function switchClient(clientId, pin = "") {
   } else if (nextClient.id === "admin") {
     moveMomMedicationToAdmin().catch(error => console.warn("Medication transfer did not complete.", error));
   }
+  if (nextClient.id === "admin") checkHourlyMobileAdminRefresh();
   return true;
 }
 
@@ -16054,6 +16139,9 @@ try {
   updateSyncStatus();
   window.__appBootStage = "initialize-shared-data-source";
   initializeSharedDataSource();
+  window.setInterval(checkHourlyMobileAdminRefresh, 60 * 1000);
+  window.addEventListener("online", checkHourlyMobileAdminRefresh);
+  document.addEventListener("visibilitychange", checkHourlyMobileAdminRefresh);
   window.__appBootStage = "post-init-timeout";
   window.setTimeout(() => {
     finalizeSupabaseInitStatusIfPending();
