@@ -2528,7 +2528,13 @@ function loadState() {
     };
     const migrated = applyDataMigrations(loaded);
     const initialized = initializeState(loaded);
-    if (migrated) localStorage.setItem(getStorageKey(), JSON.stringify(initialized));
+    if (migrated) {
+      try { localStorage.setItem(getStorageKey(), JSON.stringify(initialized)); }
+      catch (error) {
+        if (!isStorageQuotaError(error)) throw error;
+        localCacheWriteFailed = true;
+      }
+    }
     return initialized;
   } catch {
     return initializeState(structuredClone(seedData));
@@ -3429,7 +3435,7 @@ function saveTaskViewMode() {
   localStorage.setItem(getTaskViewKey(), taskViewMode);
 }
 
-function initializeState(loaded) {
+function initializeState(loaded, options = {}) {
   const seedData = getSeedData();
   loaded = loaded && typeof loaded === "object" ? loaded : structuredClone(seedData);
   loaded.notes = loaded.notes || "";
@@ -3607,8 +3613,12 @@ function initializeState(loaded) {
     comments: Array.isArray(task.comments) ? task.comments : []
   }));
   stateAdjusted = dedupeTasksBySeedKey(loaded.tasks) || stateAdjusted;
-  if (panelVisibilityReset || stateAdjusted) {
-    localStorage.setItem(getStorageKey(), JSON.stringify(loaded));
+  if ((panelVisibilityReset || stateAdjusted) && !options.skipLocalPersistence) {
+    try { localStorage.setItem(getStorageKey(), JSON.stringify(loaded)); }
+    catch (error) {
+      if (!isStorageQuotaError(error)) throw error;
+      localCacheWriteFailed = true;
+    }
   }
   return loaded;
 }
@@ -15960,7 +15970,7 @@ document.querySelector("#importAdminMobileJsonInput")?.addEventListener("change"
     const preview = `File: ${file.name}\nComputer save: ${payload.sourceSavedAt ? formatDateTime(payload.sourceSavedAt) : "Unknown"}\nExported: ${formatDateTime(payload.exportedAt)}\nMonth: ${month}\nImported bills: ${importedBills.length} (${importedPaid} paid or paid off)\nFirebase now: ${currentBills.length} bills; saved ${formatDateTime(live.updated_at)}\n\nLoad this Admin JSON into private Firebase and update this device?`;
     if (!confirm(preview)) return;
     importStage = "preparing the transfer";
-    const candidate = initializeState(structuredClone(payload.state));
+    const candidate = initializeState(structuredClone(payload.state), { skipLocalPersistence: true });
     const risk = assessAdminBillDataLoss(live.state, candidate);
     if (risk) throw new Error("The file would remove or zero substantial Firebase bill data. Import was blocked.");
     if (assessAdminBillDataLoss(state, candidate)) {
