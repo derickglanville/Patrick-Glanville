@@ -4049,7 +4049,11 @@ function getAdminInterestPriority(bill, interestPaid = null, recommendedPayment 
   };
 }
 
-function getAdminPaymentPriorityDisplay(priority) {
+function getAdminPaymentPriorityDisplay(priority, bill = null) {
+  if (bill?.status === "Paid" && bill.paidDate && normalizeMoney(bill.paidAmount) === 0
+    && normalizeMoney(bill.amount) === 0) {
+    return { label: "Paid", className: " is-recommended-amount-paid", title: `Marked paid on ${formatShortDate(bill.paidDate)} using another fund; $0 paid from this Admin budget.` };
+  }
   if (priority.isRecommendedAmountPaid) {
     return { label: "Recom Amt Paid", className: " is-recommended-amount-paid", title: `Recommended amount met: ${formatCurrency(priority.paidAmount)} paid against a ${formatCurrency(priority.recommended)} recommendation.` };
   }
@@ -8299,7 +8303,7 @@ function renderBills() {
       ? buildAdminPaidBillProgressNote(bill, estimatedMonthlyInterest, recommendedPayment)
       : normalizeBillNotes(bill.notes, bill.status);
     const balanceObservation = getBillCurrentBalanceObservation(bill);
-    const paymentPriorityDisplay = getAdminPaymentPriorityDisplay(interestPriority);
+    const paymentPriorityDisplay = getAdminPaymentPriorityDisplay(interestPriority, bill);
     const visibleProposedAmount = isAdminProposedPreviewActive()
       ? normalizeMoney(bill.proposedAmount)
       : 0;
